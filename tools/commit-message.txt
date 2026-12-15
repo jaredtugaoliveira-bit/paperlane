@@ -1,1 +1,1 @@
-v0.2.3: update check gets a deadline so a hanging network ends with a message
+v0.2.4: Updates dialog gets a "Test connection in browser" button

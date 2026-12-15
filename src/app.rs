@@ -2969,6 +2969,16 @@ impl PaperlaneApp {
                                     .color(SIDEBAR_MUTED),
                             );
                         });
+                        // While the check runs, the browser test is always available: if the
+                        // page opens, the phone can reach GitHub and only Paperlane's own
+                        // request is hanging.
+                        ui.add_space(8.0);
+                        if ui
+                            .add(modal_secondary_button("Test connection in browser"))
+                            .clicked()
+                        {
+                            open_page = Some(updater::release_page_url());
+                        }
                     }
                     UpdatePhase::UpToDate { latest } => {
                         update_banner(
@@ -3070,6 +3080,15 @@ impl PaperlaneApp {
                             .font(font(Weight::Regular, 11.8))
                             .color(SIDEBAR_MUTED),
                         );
+                        // On a phone whose check keeps hanging, the browser test tells the
+                        // person whether Paperlane can reach the internet at all.
+                        ui.add_space(8.0);
+                        if ui
+                            .add(modal_secondary_button("Test connection in browser"))
+                            .clicked()
+                        {
+                            open_page = Some(updater::release_page_url());
+                        }
                     }
                 }
 
