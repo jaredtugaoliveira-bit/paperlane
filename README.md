@@ -267,11 +267,14 @@ Gradle runs without a background daemon.
   `github.com`, and trust GitHub's TLS plus the release's SHA-256 checksum. The repository is
   public; if it is ever made private, the password-free update check will stop working until a
   different distribution method is added.
-- The updater was exercised with unit tests (release parsing, real local HTTP download with a
-  matching and a tampered checksum, and a real PowerShell helper that waits, replaces and
-  relaunches a stand-in file) and with the `--check-updates` command against GitHub. A full
-  two-release click-through inside the running desktop window was not automated here, so the
-  first real in-app update is worth watching once.
+- The updater was verified at several levels: unit tests (release parsing, real local HTTP
+  download with a matching and a tampered checksum, and a real PowerShell helper that waits,
+  replaces and relaunches a stand-in file); `--check-updates` against this repository's live
+  v0.2.0 release; and a full windowed run of the published Windows executable pointed at a
+  stand-in local release feed (27 MB download, checksum verified, `Restart & install` clicked,
+  the running executable replaced with the served bytes, the downloaded copy deleted, and the
+  new copy reopened). An update from v0.2.0 to a genuinely newer published GitHub Release (for
+  example v0.2.1) has not been observed yet, so the first real one is worth watching once.
 - The Android APK is arm64-only and has not been run on a device in this environment; its
   update button opens the release page in the phone's browser, which is likewise untested on a
   physical phone.
