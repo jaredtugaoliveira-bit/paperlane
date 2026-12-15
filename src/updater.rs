@@ -93,11 +93,14 @@ fn call_with_dns_fallback(agent: &ureq::Agent, url: &str, accept: &str) -> Resul
             .unwrap_or(url);
         if let Some(address) = crate::android_bridge::resolve_host(host) {
             let fallback_url = url.replacen(host, &address, 1);
-            return agent
+            let retried = agent
                 .get(&fallback_url)
                 .set("Accept", accept)
                 .set("Host", host)
                 .call();
+            if retried.is_ok() || !looks_like_dns_failure_result(&retried) {
+                return retried;
+            }
         }
     }
     // One plain retry after a short pause covers flaky first lookups.
@@ -110,6 +113,16 @@ fn call_with_dns_fallback(agent: &ureq::Agent, url: &str, accept: &str) -> Resul
 fn looks_like_dns_failure(text: &str) -> bool {
     let lower = text.to_lowercase();
     lower.contains("dns") || lower.contains("resolve") || lower.contains("lookup")
+}
+
+/// True when a whole request result is still a DNS failure (used after the resolver
+/// fallback, so a second DNS-shaped failure can try the plain retry as well).
+#[cfg(target_os = "android")]
+fn looks_like_dns_failure_result(result: &Result<ureq::Response, ureq::Error>) -> bool {
+    match result {
+        Err(ureq::Error::Transport(error)) => looks_like_dns_failure(&error.to_string()),
+        _ => false,
+    }
 }
 
 fn http_agent() -> ureq::Agent {
