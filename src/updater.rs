@@ -359,11 +359,7 @@ pub fn check_for_update(current: &Version) -> Result<CheckOutcome, String> {
 }
 
 fn check_for_update_inner(current: &Version) -> Result<CheckOutcome, String> {
-    let agent = http_agent();
-    let response = github_get(&agent, &latest_release_url(), "application/vnd.github+json")?;
-    let body = response
-        .into_string()
-        .map_err(|_| "GitHub sent an answer Paperlane couldn't read. Please try again.".to_owned())?;
+    let body = fetch_latest_release_json()?;
     let release = parse_latest_release(&body)?;
     if release.version > *current {
         Ok(CheckOutcome::Available(release))
@@ -372,6 +368,25 @@ fn check_for_update_inner(current: &Version) -> Result<CheckOutcome, String> {
             latest: release.version,
         })
     }
+}
+
+/// Fetches the "latest release" JSON. On Android the request goes through Java's
+/// `HttpURLConnection` (the same networking stack the browser uses), because the phone's
+/// network accepted ureq's socket and then said nothing — zero data used, spinner forever.
+/// Everywhere else, and as a fallback when Java has nothing to say, ureq does the fetching.
+fn fetch_latest_release_json() -> Result<String, String> {
+    let url = latest_release_url();
+    #[cfg(target_os = "android")]
+    {
+        if let Some(body) = crate::android_bridge::http_get(&url, USER_AGENT, 15) {
+            return Ok(body);
+        }
+    }
+    let agent = http_agent();
+    let response = github_get(&agent, &url, "application/vnd.github+json")?;
+    response
+        .into_string()
+        .map_err(|_| "GitHub sent an answer Paperlane couldn't read. Please try again.".to_owned())
 }
 
 /// Finds the first SHA-256 digest in a checksum file. Both `"<hex>"` and

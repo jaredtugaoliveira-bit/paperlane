@@ -2,7 +2,7 @@ PAPERLANE ON YOUR PHONE - HOW TO INSTALL IT
 ===========================================
 
 WHICH FILE DO I NEED?
-  Just one:  Paperlane-android.apk  (about 26 MB, version 0.2.4)
+  Just one:  Paperlane-android.apk  (about 26 MB, version 0.2.5)
   It sits at the top of the app folder, right next to this guide, and is also
   attached to every release at  github.com/jaredtugaoliveira-bit/paperlane/releases
   You do NOT need any other file from this folder on your phone.
@@ -45,6 +45,10 @@ GOOD TO KNOW
   - Paperlane needs no account and no extra permissions. Reading a PDF works
     offline; it only uses the internet when it checks for or opens an update.
   - Printing is only in the Windows desktop version, not in the phone app.
+  - v0.2.5 fix: the phone's update check now travels through Android's own
+    networking (the same road the browser uses) instead of the app's own
+    socket path, which the phone's network was silently dropping. If that
+    still fails, the check falls back to the old path and says so.
   - v0.2.4: the Updates screen now has a "Test connection in browser" button.
     Tap it while checking for updates: if the GitHub page opens in your
     browser, the phone can reach GitHub and only Paperlane's own request is

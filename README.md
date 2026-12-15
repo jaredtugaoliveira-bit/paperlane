@@ -13,8 +13,10 @@ announces an update. v0.2.1 fixed the phone layout so its top and bottom bars st
 status bar, camera punch-hole and gesture bar; v0.2.2 fixed the phone's update check when the
 phone's own name lookup fails; v0.2.3 gives the phone's update check a deadline so a network
 that hangs ends with a message instead of an endless spinner; v0.2.4 adds a "Test connection in
-browser" button so the phone can check whether it can reach GitHub at all (see "Update checks on
-the phone" below).
+browser" button so the phone can check whether it can reach GitHub at all; and v0.2.5 makes the
+phone's own update check travel through Java's `HttpURLConnection` — the same networking stack
+the browser uses — because the phone's network accepted the app's own socket and then said
+nothing (see "Update checks on the phone" below).
 
 ## What it does
 
@@ -168,9 +170,9 @@ an iPhone.
 5. Tap Install, then Open. Paperlane appears in the app list and opens with the sample guide;
    the Open button inside the app opens Android's PDF picker.
 
-The installer was rebuilt for v0.2.4 and verified on the computer: 25,815,184 bytes (SHA-256
-`2fe51cf6…f3180`), 441 intact archive entries, package `com.paperlane.reader` 0.2.4
-(versionCode 6), minSdk 26, targetSdk 35, arm64-v8a, no dangerous permissions, and a valid v2
+The installer was rebuilt for v0.2.5 and verified on the computer: 48,320,928 bytes (SHA-256
+`edfe25f6…021cab3`), 441 intact archive entries, package `com.paperlane.reader` 0.2.5
+(versionCode 7), minSdk 26, targetSdk 35, arm64-v8a, no dangerous permissions, and a valid v2
 developer signature. v0.2.1 keeps the app's top and bottom bars clear of the phone's status bar,
 camera punch-hole and gesture bar ("Screen safe areas" below); v0.2.2 fixes the phone's update
 check when the phone's own name lookup fails; v0.2.3 gives the check a deadline so a hanging
@@ -206,7 +208,7 @@ its top bar and below its bottom bar, so every control sits inside the visible s
 report arrives (a desktop `--phone` preview), the layout falls back to a small 24-point top
 margin instead of guessing nothing.
 
-### Update checks on the phone (v0.2.2 – v0.2.4)
+### Update checks on the phone (v0.2.2 – v0.2.5)
 
 The phone reported "Couldn't reach GitHub … dns failed resolve dns name api.github.com:443 failed
 to lookup address information" even though the phone had internet: its system name lookup could
@@ -230,6 +232,13 @@ the check runs and on the failure screen. It opens GitHub's release page in the 
 the same path the "Open download page" button uses. If that page opens, the phone can reach GitHub
 and only Paperlane's own request is hanging; if it does not, the phone itself is the problem and
 the release page is the way to update.
+
+The browser test opened, so the phone can reach GitHub and only the app's own request was hanging.
+v0.2.5 therefore makes the update check travel a different road on Android: instead of ureq's own
+socket, the request goes through Java's `HttpURLConnection` (`src/android_bridge.rs`, `http_get`)
+— the same networking stack the browser uses, with the phone's own DNS, proxy and connection
+rules applied. If Java has nothing to say (no activity attached, a non-200 answer, or a failure),
+the check falls back to ureq exactly as before, so desktop behaviour is unchanged.
 
 Why the APK grew from ~26 MB to ~48 MB: `useLegacyPackaging = false` in `android/app/build.gradle`
 stores the Rust library (`libpaperlane_core.so`, ~22.5 MB) uncompressed inside the APK so Android
