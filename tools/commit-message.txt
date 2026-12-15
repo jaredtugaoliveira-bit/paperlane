@@ -1,1 +1,1 @@
-v0.2.1: keep the phone layout clear of the status bar, camera cutout and gesture bar
+v0.2.2: phone update check falls back to Android's own DNS resolver

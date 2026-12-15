@@ -70,6 +70,48 @@ pub fn manual_update_note() -> &'static str {
     }
 }
 
+/// Calls GitHub once. When the failure looks like a DNS problem — phones whose system
+/// resolver cannot see the name, while the browser still works — asks Android's own
+/// resolver through the JNI bridge and retries the request against the address it
+/// returns, keeping the original name in the Host header so TLS still verifies.
+/// Non-DNS failures and other platforms pass straight through.
+fn call_with_dns_fallback(agent: &ureq::Agent, url: &str, accept: &str) -> Result<ureq::Response, ureq::Error> {
+    let first = agent.get(url).set("Accept", accept).call();
+    let Err(ureq::Error::Transport(ref error)) = first else {
+        return first;
+    };
+    if !looks_like_dns_failure(&error.to_string()) {
+        return first;
+    }
+    #[cfg(target_os = "android")]
+    {
+        let host = url
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .split(['/', ':'])
+            .next()
+            .unwrap_or(url);
+        if let Some(address) = crate::android_bridge::resolve_host(host) {
+            let fallback_url = url.replacen(host, &address, 1);
+            return agent
+                .get(&fallback_url)
+                .set("Accept", accept)
+                .set("Host", host)
+                .call();
+        }
+    }
+    // One plain retry after a short pause covers flaky first lookups.
+    std::thread::sleep(Duration::from_millis(400));
+    agent.get(url).set("Accept", accept).call()
+}
+
+/// True when ureq's transport text says the name could not be resolved rather than,
+/// for example, the connection being refused or timed out.
+fn looks_like_dns_failure(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.contains("dns") || lower.contains("resolve") || lower.contains("lookup")
+}
+
 fn http_agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .user_agent(USER_AGENT)
@@ -87,7 +129,8 @@ fn stream_agent() -> ureq::Agent {
 }
 
 fn github_get(agent: &ureq::Agent, url: &str, accept: &str) -> Result<ureq::Response, String> {
-    match agent.get(url).set("Accept", accept).call() {
+    let result = call_with_dns_fallback(agent, url, accept);
+    match result {
         Ok(response) => Ok(response),
         Err(ureq::Error::Status(404, _)) => {
             Err("No published release was found on GitHub yet. Please try again later.".to_owned())
@@ -101,9 +144,30 @@ fn github_get(agent: &ureq::Agent, url: &str, accept: &str) -> Result<ureq::Resp
         Err(ureq::Error::Status(code, _)) => {
             Err(format!("GitHub replied with an unexpected answer (HTTP {code})."))
         }
-        Err(ureq::Error::Transport(error)) => Err(format!(
-            "Couldn't reach GitHub. Check your internet connection and try again. ({error})"
-        )),
+        Err(ureq::Error::Transport(error)) => Err(describe_transport_error(&error)),
+    }
+}
+
+/// Turns a transport failure into a plain-English message. The phone's own wording
+/// ("dns failed resolve dns name api.github.com:443 ...") stays in the brackets so it can be
+/// reported, but the first sentence says what to do about it.
+fn describe_transport_error(error: &ureq::Transport) -> String {
+    describe_transport_error_string(&error.to_string())
+}
+
+/// The wording behind `describe_transport_error`, split out so the tests can check it
+/// without building a `ureq::Transport`.
+fn describe_transport_error_string(text: &str) -> String {
+    let lower = text.to_lowercase();
+    if looks_like_dns_failure(text) {
+        format!(
+            "The phone couldn't find GitHub's address on the network. \
+             Check the Wi-Fi or mobile data connection and try again. ({text})"
+        )
+    } else if lower.contains("timed out") || lower.contains("timeout") {
+        format!("GitHub took too long to answer. Please try again. ({text})")
+    } else {
+        format!("Couldn't reach GitHub. Check your internet connection and try again. ({text})")
     }
 }
 
@@ -918,6 +982,27 @@ mod tests {
         )
         .unwrap();
         assert!(insecure.assets.is_empty(), "plain http assets must be ignored");
+    }
+
+    #[test]
+    fn dns_failure_wording_is_recognised_and_explained_plainly() {
+        assert!(looks_like_dns_failure(
+            "dns failed resolve dns name api.github.com:443 failed to lookup address information"
+        ));
+        assert!(looks_like_dns_failure("Failed to resolve host"));
+        assert!(!looks_like_dns_failure("connection refused"));
+        assert!(!looks_like_dns_failure("timed out"));
+
+        // The phone's exact message becomes a helpful first sentence that keeps the detail.
+        let message = describe_transport_error_string(
+            "dns failed resolve dns name api.github.com:443 failed to lookup address information",
+        );
+        assert!(message.starts_with("The phone couldn't find GitHub's address"));
+        assert!(message.contains("api.github.com"));
+        let timeout = describe_transport_error_string("operation timed out");
+        assert!(timeout.starts_with("GitHub took too long"));
+        let other = describe_transport_error_string("connection refused");
+        assert!(other.starts_with("Couldn't reach GitHub"));
     }
 
     #[test]

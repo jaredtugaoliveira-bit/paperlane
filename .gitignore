@@ -18,5 +18,10 @@ android/.idea/
 tools/__pycache__/
 tools/run_android_build.ps1
 tools/fix_app_rs.py
+tools/fix_updater_rs.py
+tools/commit-message.txt
+tools/push_release.ps1
+tools/check_release.ps1
+tools/scratch.ps1
 update-check.txt
 *.log

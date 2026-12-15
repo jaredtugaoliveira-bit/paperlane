@@ -159,6 +159,51 @@ pub fn take_picked_files() -> Vec<(String, Vec<u8>)> {
     queue.drain(..).collect()
 }
 
+/// Asks Android's own resolver (through Java's `InetAddress.getAllByName`) for `host` and
+/// returns its first address as text. Phones whose system C resolver cannot see a name —
+/// common on Wi-Fi networks with flaky DNS, where the browser still works — get a second
+/// chance this way. `None` when Java has not resolved it or no activity is attached yet.
+pub fn resolve_host(host: &str) -> Option<String> {
+    let app = ANDROID_APP.get()?;
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    let result = vm.attach_current_thread(|env| -> Result<Option<String>, jni::errors::Error> {
+        let name = env.new_string(host)?;
+        let addresses = env.call_static_method(
+            jni_str!("java/net/InetAddress"),
+            jni_str!("getAllByName"),
+            jni_sig!("([Ljava/lang/String;)[Ljava/net/InetAddress;"),
+            &[(&name).into()],
+        );
+        let Ok(addresses) = addresses else {
+            return Ok(None);
+        };
+        let array = addresses.l()?;
+        if array.is_null() {
+            return Ok(None);
+        }
+        let array = unsafe { jni::objects::JObjectArray::<jni::objects::JObject<'_>>::from_raw(env, array.as_raw()) };
+        let length = array.len(env)?;
+        if length <= 0 {
+            return Ok(None);
+        }
+        let element = array.get_element(env, 0)?;
+        let text = env.call_method(
+            element.as_ref(),
+            jni_str!("getHostAddress"),
+            jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?;
+        let text = text.l()?;
+        if text.is_null() {
+            return Ok(None);
+        }
+        let text = unsafe { jni::objects::JString::from_raw(env, text.as_raw()) };
+        let value = text.try_to_string(env)?;
+        Ok(Some(value))
+    });
+    result.ok().flatten()
+}
+
 /// Called from `MainActivity.nativeOnPdfPicked(String name, byte[] data)` on the UI thread.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_paperlane_reader_MainActivity_nativeOnPdfPicked<'caller>(
