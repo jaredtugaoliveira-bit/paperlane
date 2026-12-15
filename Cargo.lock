@@ -2604,7 +2604,7 @@ dependencies = [
 
 [[package]]
 name = "paperlane"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "android_logger",
  "eframe",

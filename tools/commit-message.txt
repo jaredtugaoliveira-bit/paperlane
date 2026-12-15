@@ -1,1 +1,1 @@
-v0.2.5: the phone's update check travels through Android's HttpURLConnection
+v0.2.6: declare the internet permission so the phone's network rules let the app connect

@@ -7,16 +7,17 @@ viewer runs as a desktop program and as an Android app with a phone-shaped layou
 **Source and releases:** <https://github.com/jaredtugaoliveira-bit/paperlane> ·
 **Download the latest version:** <https://github.com/jaredtugaoliveira-bit/paperlane/releases/latest>
 
-Paperlane is currently **v0.2.4**. Opening and reading a PDF works without a browser, account,
+Paperlane is currently **v0.2.6**. Opening and reading a PDF works without a browser, account,
 upload or internet connection. Paperlane only contacts GitHub when it checks for, downloads or
 announces an update. v0.2.1 fixed the phone layout so its top and bottom bars stay clear of the
 status bar, camera punch-hole and gesture bar; v0.2.2 fixed the phone's update check when the
 phone's own name lookup fails; v0.2.3 gives the phone's update check a deadline so a network
 that hangs ends with a message instead of an endless spinner; v0.2.4 adds a "Test connection in
-browser" button so the phone can check whether it can reach GitHub at all; and v0.2.5 makes the
+browser" button so the phone can check whether it can reach GitHub at all; v0.2.5 makes the
 phone's own update check travel through Java's `HttpURLConnection` — the same networking stack
-the browser uses — because the phone's network accepted the app's own socket and then said
-nothing (see "Update checks on the phone" below).
+the browser uses; and v0.2.6 declares the internet permission the phone's per-app network rules
+need before they let Paperlane open any connection at all (see "Update checks on the phone"
+below).
 
 ## What it does
 
@@ -170,10 +171,10 @@ an iPhone.
 5. Tap Install, then Open. Paperlane appears in the app list and opens with the sample guide;
    the Open button inside the app opens Android's PDF picker.
 
-The installer was rebuilt for v0.2.5 and verified on the computer: 48,320,928 bytes (SHA-256
-`edfe25f6…021cab3`), 441 intact archive entries, package `com.paperlane.reader` 0.2.5
-(versionCode 7), minSdk 26, targetSdk 35, arm64-v8a, no dangerous permissions, and a valid v2
-developer signature. v0.2.1 keeps the app's top and bottom bars clear of the phone's status bar,
+The installer was rebuilt for v0.2.6 and verified on the computer: 25,820,864 bytes (SHA-256
+`81cfae55…1ea4b`), 441 intact archive entries, package `com.paperlane.reader` 0.2.6
+(versionCode 8), minSdk 26, targetSdk 35, arm64-v8a, the INTERNET and ACCESS_NETWORK_STATE
+permissions (no dangerous ones), and a valid v2 developer signature. v0.2.1 keeps the app's top and bottom bars clear of the phone's status bar,
 camera punch-hole and gesture bar ("Screen safe areas" below); v0.2.2 fixes the phone's update
 check when the phone's own name lookup fails; v0.2.3 gives the check a deadline so a hanging
 network ends with a message; v0.2.4 adds a "Test connection in browser" button to the Updates
@@ -208,7 +209,7 @@ its top bar and below its bottom bar, so every control sits inside the visible s
 report arrives (a desktop `--phone` preview), the layout falls back to a small 24-point top
 margin instead of guessing nothing.
 
-### Update checks on the phone (v0.2.2 – v0.2.5)
+### Update checks on the phone (v0.2.2 – v0.2.6)
 
 The phone reported "Couldn't reach GitHub … dns failed resolve dns name api.github.com:443 failed
 to lookup address information" even though the phone had internet: its system name lookup could
@@ -239,6 +240,14 @@ socket, the request goes through Java's `HttpURLConnection` (`src/android_bridge
 — the same networking stack the browser uses, with the phone's own DNS, proxy and connection
 rules applied. If Java has nothing to say (no activity attached, a non-200 answer, or a failure),
 the check falls back to ureq exactly as before, so desktop behaviour is unchanged.
+
+It still hung, and a developer friend's hint ("maybe Android blocks every connection from an app
+it cannot check") pointed at the real cause: the manifest declared **no permissions at all**, so
+the phone's per-app network rules never saw Paperlane as a networked app and silently dropped
+every connection it tried to open — which is why the phone reported zero data used. v0.2.6
+declares `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE`, the first
+permissions Paperlane has ever asked for; the packaged manifest now lists three uses-permissions
+and the v2 signature still verifies.
 
 Why the APK grew from ~26 MB to ~48 MB: `useLegacyPackaging = false` in `android/app/build.gradle`
 stores the Rust library (`libpaperlane_core.so`, ~22.5 MB) uncompressed inside the APK so Android
