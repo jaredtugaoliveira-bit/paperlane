@@ -2,9 +2,12 @@ package com.paperlane.reader;
 
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.WindowManager;
 
@@ -32,23 +35,58 @@ public class MainActivity extends GameActivity {
 
     private static native void nativeOnPdfPicked(String name, byte[] data);
 
-    private void hideSystemUI() {
+    private static native void nativeOnSafeAreaInsets(float top, float left, float right, float bottom);
+
+    /**
+     * Keeps the window edge to edge but transparent, so the reader still runs under the status
+     * bar and camera cutout while the bars themselves stay visible. Whatever space they reach
+     * is sent to Rust so the top and bottom bars can sit clear of them.
+     */
+    private void styleSystemUI() {
         getWindow().getAttributes().layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
         View decorView = getWindow().getDecorView();
         WindowInsetsControllerCompat controller =
                 new WindowInsetsControllerCompat(getWindow(), decorView);
-        controller.hide(WindowInsetsCompat.Type.systemBars());
-        controller.hide(WindowInsetsCompat.Type.displayCutout());
+        controller.show(WindowInsetsCompat.Type.systemBars());
+        controller.show(WindowInsetsCompat.Type.displayCutout());
         controller.setSystemBarsBehavior(
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    /** Converts pixel insets to egui points (1 point = 1 mdpi pixel) and hands them to Rust. */
+    private void reportSafeArea(android.view.WindowInsets insets) {
+        Insets pixels = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars()
+                        | WindowInsetsCompat.Type.displayCutout());
+        float ratio = 1f;
+        try {
+            DisplayMetrics metrics = new DisplayMetrics();
+            getWindowManager().getDefaultDisplay().getMetrics(metrics);
+            if (metrics.density > 0f) {
+                ratio = metrics.density;
+            }
+        } catch (Exception ignored) {
+            // Fall back to a 1:1 mapping; only the exact padding differs.
+        }
+        nativeOnSafeAreaInsets(
+                pixels.top / ratio,
+                pixels.left / ratio,
+                pixels.right / ratio,
+                pixels.bottom / ratio);
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        hideSystemUI();
+        styleSystemUI();
         super.onCreate(savedInstanceState);
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
+            reportSafeArea(insets);
+            return insets;
+        });
         handleIncomingIntent(getIntent());
     }
 
@@ -62,7 +100,7 @@ public class MainActivity extends GameActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        hideSystemUI();
+        styleSystemUI();
     }
 
     /** Called from Rust when the person taps Open; shows Android's PDF document picker. */

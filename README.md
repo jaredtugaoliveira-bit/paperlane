@@ -7,9 +7,10 @@ viewer runs as a desktop program and as an Android app with a phone-shaped layou
 **Source and releases:** <https://github.com/jaredtugaoliveira-bit/paperlane> ·
 **Download the latest version:** <https://github.com/jaredtugaoliveira-bit/paperlane/releases/latest>
 
-Paperlane is currently **v0.2.0**. Opening and reading a PDF works without a browser, account,
+Paperlane is currently **v0.2.1**. Opening and reading a PDF works without a browser, account,
 upload or internet connection. Paperlane only contacts GitHub when it checks for, downloads or
-announces an update.
+announces an update. v0.2.1 fixes the phone layout so its top and bottom bars stay clear of the
+status bar, camera punch-hole and gesture bar.
 
 ## What it does
 
@@ -163,11 +164,12 @@ an iPhone.
 5. Tap Install, then Open. Paperlane appears in the app list and opens with the sample guide;
    the Open button inside the app opens Android's PDF picker.
 
-The installer was rebuilt for v0.2.0 and verified on the computer: 25,758,644 bytes (SHA-256
-`84190dbe…f3002c`), 441 intact archive entries, package `com.paperlane.reader` 0.2.0 (versionCode
-2), minSdk 26, targetSdk 35, arm64-v8a, no dangerous permissions, and a valid v2 developer
-signature (`apksigner verify` passed). It has not been installed on a physical phone or emulator
-here. If the phone refuses it, note the exact message and the phone model.
+The installer was rebuilt for v0.2.1 and verified on the computer: 25,771,640 bytes (SHA-256
+`33a0eb78…681f`), 441 intact archive entries, package `com.paperlane.reader` 0.2.1 (versionCode
+3), minSdk 26, targetSdk 35, arm64-v8a, no dangerous permissions, and a valid v2 developer
+signature. This build keeps the app's top and bottom bars clear of the phone's status bar, camera
+punch-hole and gesture bar (see "Screen safe areas" below). It has not been installed on a
+physical phone or emulator here. If the phone refuses it, note the exact message and the phone model.
 
 - **Open** opens Android's document picker filtered to PDFs; the chosen file's name and bytes
   come back to the viewer through a small JNI bridge (`src/android_bridge.rs` +
@@ -180,6 +182,21 @@ here. If the phone refuses it, note the exact message and the phone model.
   the desktop app; when a newer GitHub Release exists, `Open download page` opens the release in
   the phone's browser (through `MainActivity.openReleasePage`) so the new APK can be installed
   with Android's confirmation. Android does not allow silent self-replacement.
+
+### Screen safe areas (v0.2.1)
+
+Phones with a punch-hole camera, a notch, or gesture navigation draw their own chrome over the
+whole window. Earlier builds hid the system bars completely and drew the app's top bar at the
+very top of the screen, so on phones such as the TCL NXTPAPER 60 Ultra the status bar and camera
+hole covered the app's controls.
+
+Now the window stays edge to edge but the system bars remain visible and transparent, and
+`MainActivity` measures how far they reach (status bar + cutout + navigation/gesture area, in
+pixels) and sends those numbers to Rust through `nativeOnSafeAreaInsets`. The Rust side converts
+them to egui points with the display density and the compact layout places a clear spacer above
+its top bar and below its bottom bar, so every control sits inside the visible screen. Where no
+report arrives (a desktop `--phone` preview), the layout falls back to a small 24-point top
+margin instead of guessing nothing.
 - Printing is currently wired only for Windows; the Android layout has no Print button.
 - The APK was built and checked statically (signature, manifest, packaged native library,
   update and release-page code present); it has not been launched on a physical phone or emulator
@@ -277,4 +294,25 @@ Gradle runs without a background daemon.
   example v0.2.1) has not been observed yet, so the first real one is worth watching once.
 - The Android APK is arm64-only and has not been run on a device in this environment; its
   update button opens the release page in the phone's browser, which is likewise untested on a
-  physical phone.
+  physical phone. The safe-area fix (v0.2.1) is verified statically: the packaged `MainActivity`
+  contains `styleSystemUI`, `reportSafeArea` and the `nativeOnSafeAreaInsets(float, float, float,
+  float)` JNI method, and the compact layout draws clear spacers for whatever Android reports.
+
+## Install counts and activation (planned, not built yet)
+
+**How many devices have this app?** GitHub alone cannot count installs: the Releases API shows
+download counts per asset, but a download is not an install and a re-download counts again, and
+the phone has no store to report from. The reliable way is for the app itself to report: each
+start it could send an anonymous "hello" (a random per-install id, the app version, the platform)
+to a tiny counter endpoint, and the counter page shows distinct installs and starts. A free
+serverless function (for example Cloudflare Workers or a GitHub Action + a small KV store) is
+enough; no server to administer. GitHub also gives a free "Traffic" graph of page views and
+clones for the repository itself, which is a rough proxy but needs nothing built.
+
+**Activation for new installs.** Activation needs the app to know whether it has been activated
+and to prove a new install is not activated. Two pieces are needed: (1) a place to remember the
+state on the device — Android's own preferences file already does this for bookmarks, so an
+"activated: true" flag fits right in; and (2) something to check against — either a simple
+key/code the app verifies locally (offline, no server) or a call to a small server that records
+which install ids are activated (works across reinstalls and devices). The first version could
+ship with a local code check and add the server later without changing the on-device flag.

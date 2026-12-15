@@ -2,7 +2,7 @@ PAPERLANE ON YOUR PHONE - HOW TO INSTALL IT
 ===========================================
 
 WHICH FILE DO I NEED?
-  Just one:  Paperlane-android.apk  (about 25 MB)
+  Just one:  Paperlane-android.apk  (about 26 MB, version 0.2.1)
   It sits at the top of the app folder, right next to this guide, and is also
   attached to every release at  github.com/jaredtugaoliveira-bit/paperlane/releases
   You do NOT need any other file from this folder on your phone.
@@ -45,6 +45,11 @@ GOOD TO KNOW
   - Paperlane needs no account and no extra permissions. Reading a PDF works
     offline; it only uses the internet when it checks for or opens an update.
   - Printing is only in the Windows desktop version, not in the phone app.
+  - v0.2.1 fix: the app's top and bottom bars now keep clear of the phone's
+    status bar, the round camera hole and the gesture bar, so every button is
+    reachable on phones such as the TCL NXTPAPER 60 Ultra. If you already have
+    an older version, install this APK the same way; it updates in place and
+    your bookmarks stay.
   - The installer was checked on this computer: it is complete, made for 64-bit
     ARM Android phones with Android 8.0 or newer, and correctly signed with its
     developer key. It has not yet been installed on a real phone here.

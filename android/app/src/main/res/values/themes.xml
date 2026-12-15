@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="ActivityTheme" parent="Theme.AppCompat.Light.NoActionBar">
-        <!-- Full-screen reader: the page canvas runs edge to edge behind the system bars. -->
+        <!-- Edge-to-edge reader: the window runs under the system bars, which stay visible
+             but transparent so the app's own top and bottom bars show around them. -->
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-        <item name="android:windowFullscreen">true</item>
-        <item name="android:windowBackground">@color/paperlane_ink</item>
+        <item name="android:windowTranslucentStatus">true</item>
+        <item name="android:windowTranslucentNavigation">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/paperlane_ink</item>
     </style>
 </resources>

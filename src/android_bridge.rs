@@ -20,6 +20,91 @@ pub fn remember_app(app: &AndroidApp) {
     let _ = ANDROID_APP.set(app.clone());
 }
 
+static SAFE_AREA: Mutex<[f32; 4]> = Mutex::new([0.0; 4]);
+
+/// Called from `MainActivity` (pixels: top, left, right, bottom) whenever the system
+/// bars or cutout change size. Converted to egui points with the display's pixel ratio.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_paperlane_reader_MainActivity_nativeOnSafeAreaInsets<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _this: JObject<'caller>,
+    top: jni::sys::jfloat,
+    left: jni::sys::jfloat,
+    right: jni::sys::jfloat,
+    bottom: jni::sys::jfloat,
+) {
+    let _ = unowned_env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let activity = app_activity(env)?;
+        let ratio = display_pixel_ratio(env, &activity)?;
+        let scale = if ratio > 0.0 { 1.0 / ratio } else { 1.0 };
+        if let Ok(mut area) = SAFE_AREA.lock() {
+            *area = [top * scale, left * scale, right * scale, bottom * scale];
+        }
+        if let Some(ctx) = CONTEXT.get() {
+            ctx.request_repaint();
+        }
+        Ok(())
+    });
+}
+
+/// The current safe area in egui points (top, left, right, bottom); zeros before Java has
+/// reported, which is every platform except Android.
+pub fn safe_area() -> (f32, f32, f32, f32) {
+    match SAFE_AREA.lock() {
+        Ok(area) => (area[0], area[1], area[2], area[3]),
+        Err(poisoned) => {
+            let area = poisoned.into_inner();
+            (area[0], area[1], area[2], area[3])
+        }
+    }
+}
+
+/// The live `MainActivity` object as a local reference, or `None` before Android hands
+/// `remember_app` its `AndroidApp`.
+fn app_activity<'env>(env: &jni::Env<'env>) -> Result<JObject<'env>, jni::errors::Error> {
+    let Some(app) = ANDROID_APP.get() else {
+        return Ok(JObject::null());
+    };
+    let raw = app.activity_as_ptr() as jni::sys::jobject;
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    let activity = vm.attach_current_thread(|env| {
+        // SAFETY: `AndroidApp` owns this global reference for as long as the app is alive.
+        unsafe { env.as_cast_raw::<JObject>(&raw) }
+    })?;
+    Ok(unsafe { JObject::from_raw(env, activity.as_raw()) })
+}
+
+/// The phone's display density, so pixel insets can become egui points. Zero on error,
+/// which makes the caller fall back to a 1:1 mapping.
+fn display_pixel_ratio<'env>(
+    env: &mut jni::Env<'env>,
+    activity: &JObject<'env>,
+) -> Result<f32, jni::errors::Error> {
+    let window = env
+        .call_method(activity.as_ref(), jni_str!("getWindow"), jni_sig!("()Landroid/view/Window;"), &[])
+        .and_then(|value| value.l())?;
+    let metrics = env
+        .call_method(
+            window.as_ref(),
+            jni_str!("getDefaultDisplay"),
+            jni_sig!("()Landroid/view/Display;"),
+            &[],
+        )
+        .and_then(|value| value.l())?;
+    env.call_method(
+        metrics.as_ref(),
+        jni_str!("getMetrics"),
+        jni_sig!("(Landroid/util/DisplayMetrics;)V"),
+        &[],
+    )?;
+    // android/util/DisplayMetrics.density, read through its name so the field layout is
+    // not assumed here.
+    let density = env
+        .get_field(metrics.as_ref(), jni_str!("density"), jni_sig!("F"))?
+        .f()?;
+    Ok(if density.is_finite() && density > 0.0 { density } else { 0.0 })
+}
+
 pub fn remember_context(ctx: &egui::Context) {
     let _ = CONTEXT.set(ctx.clone());
 }

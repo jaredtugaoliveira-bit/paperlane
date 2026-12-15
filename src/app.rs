@@ -31,6 +31,9 @@ const FIND_H: f32 = 52.0;
 const TOOLBAR_H: f32 = 66.0;
 const STATUS_H: f32 = 34.0;
 const COMPACT_TOP_H: f32 = 56.0;
+/// When nothing is known about the phone's system bars (for example a desktop preview of the
+/// phone layout), keep this much clear at the very top as a guess for a status bar.
+const COMPACT_FALLBACK_TOP: f32 = 24.0;
 const COMPACT_BOTTOM_H: f32 = 62.0;
 const COMPACT_BREAKPOINT: f32 = 1100.0;
 const PAGE_PAD_TOP: f32 = 22.0;
@@ -54,6 +57,25 @@ enum FitMode {
 enum ViewMode {
     Continuous,
     Single,
+}
+
+/// How far the device's own system chrome reaches into the window, in egui points, on each
+/// side: the status bar, the camera cutout, gesture or navigation bars, rounded corners.
+/// Android sends its real numbers through the JNI bridge; every other platform reports zeros
+/// and the compact layout falls back to a small best-guess top margin.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+struct SafeArea {
+    top: f32,
+    left: f32,
+    right: f32,
+    bottom: f32,
+}
+
+impl SafeArea {
+    /// True when any side is known; Android reports real numbers, other platforms zero.
+    fn is_known(&self) -> bool {
+        self.top > 0.0 || self.left > 0.0 || self.right > 0.0 || self.bottom > 0.0
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -199,6 +221,10 @@ pub struct PaperlaneApp {
     compact: bool,
     /// Set by `--phone` so the compact layout is used even in a wider preview window.
     force_compact: bool,
+    /// How far the phone's own system chrome (status bar, camera punch-hole, gesture bar)
+    /// reaches into the window, in egui points. Zero when unknown; the compact layout keeps
+    /// its bars clear of it so nothing hides behind the notch or the rounded corners.
+    safe_area: SafeArea,
     /// Stable identity of the open document, used to key saved bookmarks.
     doc_key: String,
     /// Saved bookmarks for every document that has any, keyed by document identity.
@@ -281,6 +307,13 @@ impl PaperlaneApp {
             updater: UpdateManager::new(enable_auto_update && !screenshot_mode),
             compact: force_compact,
             force_compact,
+            // Desktop previews of the phone layout show a best-guess status-bar gap, because
+            // nothing reports insets there; real Android sends the true safe area each frame.
+            safe_area: if force_compact && !cfg!(target_os = "android") {
+                SafeArea { top: COMPACT_FALLBACK_TOP, left: 0.0, right: 0.0, bottom: 0.0 }
+            } else {
+                SafeArea::default()
+            },
             doc_key: String::new(),
             bookmarks,
             editing_bookmark: None,
@@ -445,6 +478,18 @@ impl PaperlaneApp {
     fn poll_android_picks(&mut self, ctx: &Context) {
         #[cfg(target_os = "android")]
         {
+            let (top, left, right, bottom) = crate::android_bridge::safe_area();
+            let known = top > 0.0 || left > 0.0 || right > 0.0 || bottom > 0.0;
+            let fresh = if known {
+                SafeArea { top, left, right, bottom }
+            } else {
+                // Nothing has reported yet: keep the best-guess status-bar gap instead of
+                // flashing a bar against the very top of the screen.
+                SafeArea { top: COMPACT_FALLBACK_TOP, ..SafeArea::default() }
+            };
+            if fresh != self.safe_area {
+                self.safe_area = fresh;
+            }
             for (name, bytes) in crate::android_bridge::take_picked_files() {
                 let blocked = self.password_prompt.is_some()
                     || self.error_dialog.is_some()
@@ -3146,6 +3191,22 @@ impl PaperlaneApp {
     /// control bar, and the pages sidebar reused as a slide-over sheet.
     fn compact_ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        // Phones draw their own chrome (status bar, camera punch-hole, gesture bar) over the
+        // whole window, so keep the app's bars clear of it. When the safe area is unknown
+        // (every non-Android platform), a small best-guess top margin keeps the buttons
+        // reachable instead of hiding them under a guessed status bar.
+        let top_pad = if self.safe_area.is_known() {
+            self.safe_area.top
+        } else {
+            COMPACT_FALLBACK_TOP
+        };
+        egui::Panel::top("paperlane_compact_spacer")
+            .exact_size(top_pad)
+            .resizable(false)
+            .frame(Frame::new().fill(SIDEBAR).inner_margin(Margin::ZERO))
+            .show(ui, |_ui| {
+                // The space behind the status bar and camera cutout; nothing interactive here.
+            });
         egui::Panel::top("paperlane_compact_top")
             .exact_size(COMPACT_TOP_H)
             .resizable(false)
@@ -3158,6 +3219,11 @@ impl PaperlaneApp {
                 .frame(Frame::new().fill(TOOLBAR).inner_margin(Margin::ZERO))
                 .show(ui, |ui| self.find_bar_ui(ui, true));
         }
+        egui::Panel::bottom("paperlane_compact_gesture_spacer")
+            .exact_size(self.safe_area.bottom)
+            .resizable(false)
+            .frame(Frame::new().fill(SIDEBAR).inner_margin(Margin::ZERO))
+            .show(ui, |_ui| {});
         egui::Panel::bottom("paperlane_compact_bottom")
             .exact_size(COMPACT_BOTTOM_H)
             .resizable(false)
@@ -4447,6 +4513,17 @@ mod tests {
         assert_eq!(bookmarks_still, again);
         let recent_again: Vec<RecentFile> = eframe::get_value(&storage, RECENT_KEY).unwrap();
         assert_eq!(recent_again.len(), 1);
+    }
+
+    #[test]
+    fn safe_area_defaults_to_unknown_and_reports_when_any_side_is_set() {
+        let unknown = SafeArea::default();
+        assert!(!unknown.is_known());
+        assert!(SafeArea { top: 24.0, ..SafeArea::default() }.is_known());
+        assert!(SafeArea { bottom: 18.0, ..SafeArea::default() }.is_known());
+        assert!(SafeArea { top: 0.0, left: 12.0, right: 0.0, bottom: 0.0 }.is_known());
+        // Zero on every side means nothing has been reported yet.
+        assert!(!SafeArea { top: 0.0, left: 0.0, right: 0.0, bottom: 0.0 }.is_known());
     }
 
     #[test]

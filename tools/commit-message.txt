@@ -1,0 +1,1 @@
+v0.2.1: keep the phone layout clear of the status bar, camera cutout and gesture bar

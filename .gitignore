@@ -1,5 +1,7 @@
 # Rust build output
 /target/
+
+# Release packaging output
 /dist/
 
 # Android build output and machine-specific files
@@ -14,5 +16,7 @@ android/.idea/
 
 # Local tooling and test leftovers
 tools/__pycache__/
+tools/run_android_build.ps1
+tools/fix_app_rs.py
 update-check.txt
 *.log
