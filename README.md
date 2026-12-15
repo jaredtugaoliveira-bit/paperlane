@@ -53,7 +53,7 @@ announces an update.
 ```powershell
 cargo run --release
 cargo build --release          # executable: target/release/paperlane.exe
-cargo test                     # includes a real print-to-PDF spooling check on Windows
+cargo test                     # includes a real print-to-PDF spooling check on Windows (skipped when CI is set)
 # Optional: keep the two-page PDF spooled by that printing check for inspection
 $env:PAPERLANE_PRINT_CHECK_OUT = "shots/print-check.pdf"; cargo test print_to_pdf_driver
 ```
