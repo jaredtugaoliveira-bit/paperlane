@@ -64,11 +64,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          gh release create $tag `
+          # A re-pushed (forced) tag must replace its release, not fail because it exists.
+          gh release edit $tag --title "Paperlane $tag" --latest 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag `
+              dist/paperlane-windows-x64.exe `
+              dist/paperlane-windows-x64.exe.sha256 `
+              dist/Paperlane-android.apk `
+              dist/Paperlane-android.apk.sha256 `
+              --title "Paperlane $tag" `
+              --generate-notes `
+              --latest
+          }
+          gh release upload $tag `
             dist/paperlane-windows-x64.exe `
             dist/paperlane-windows-x64.exe.sha256 `
             dist/Paperlane-android.apk `
             dist/Paperlane-android.apk.sha256 `
-            --title "Paperlane $tag" `
-            --generate-notes `
-            --latest
+            --clobber
