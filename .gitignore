@@ -1,0 +1,18 @@
+# Rust build output
+/target/
+/dist/
+
+# Android build output and machine-specific files
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/jniLibs/
+android/local.properties
+android/.vscode/
+android/.idea/
+*.iml
+
+# Local tooling and test leftovers
+tools/__pycache__/
+update-check.txt
+*.log

@@ -1,0 +1,277 @@
+# Paperlane — a calm PDF reader for desktop and Android
+
+Paperlane is a local-first PDF reader built in Rust with `eframe` / `egui` and the pure-Rust
+`hayro` PDF rasteriser. It is the build of the "pdf viewer for android" request: the same
+viewer runs as a desktop program and as an Android app with a phone-shaped layout.
+
+**Source and releases:** <https://github.com/jaredtugaoliveira-bit/paperlane> ·
+**Download the latest version:** <https://github.com/jaredtugaoliveira-bit/paperlane/releases/latest>
+
+Paperlane is currently **v0.2.0**. Opening and reading a PDF works without a browser, account,
+upload or internet connection. Paperlane only contacts GitHub when it checks for, downloads or
+announces an update.
+
+## What it does
+
+- Opens PDFs from a native file picker or by dropping a file anywhere on the window (desktop);
+  on Android it uses the system PDF document picker and also appears in "Open with" for PDFs.
+- Renders real PDF pages (text, embedded fonts, vector shapes, images, built-in standard fonts)
+  on the CPU with `hayro`.
+- Continuous scrolling with a page-thumbnail sidebar, or single-page reading with edge arrows.
+- Fit-page, fit-width, stepped zoom (25%–300%), Ctrl+scroll zoom, pinch zoom on touch screens,
+  and clockwise page rotation.
+- Typed page numbers, first/previous/next/last controls and keyboard shortcuts.
+- **Text search**: a find bar (`Ctrl+F` or the magnifying-glass button) searches the real text
+  of every page as you type, with a match counter ("3 of 12"), a match-case toggle ("Aa"),
+  previous/next buttons, `Enter` / `Shift+Enter` stepping, and `Esc` to close. Matches are
+  highlighted on the page (the selected one in terracotta, the rest in amber) and the view
+  scrolls straight to the match, even on rotated pages. A Results tab in the sidebar lists every
+  match with its page number and a snippet of surrounding text; click any result to jump to it.
+- **Bookmarks**: the ribbon button (`Ctrl+D`) or the Bookmarks tab saves the page being read.
+  The Bookmarks tab lists saved pages in order, lets you add or remove the current page with one
+  tap, rename a bookmark inline (pencil icon, `Enter` to save, `Esc` to cancel) and jump to one
+  with a click. Bookmarks are saved per document and survive restarts; bookmarked pages also
+  get a small ribbon badge on their thumbnails in the Pages tab.
+- Printing on Windows: an in-app dialog for page range ("All pages", "Current page" or a custom
+  "From/To" range) and copies, then the native Windows printer chooser and GDI spooling of the
+  rendered pages. No extra PDF software is needed.
+- Password-protected PDFs open through an in-app unlock dialog; damaged or non-PDF files get a
+  readable error dialog instead of failing silently.
+- A bundled five-page sample guide, *The Quiet Craft of Reading*, opens on first launch so the
+  viewer is useful before you pick a file.
+- **Built-in updates**: Paperlane quietly asks GitHub Releases whether a newer version exists
+  shortly after opening, and shows an update button when one does. The Updates dialog (the
+  circular-arrow button on the desktop toolbar, or the same button in the phone layout's top
+  bar) checks on demand, shows what's new, downloads the new Windows executable, verifies its
+  SHA-256 checksum, and — on Windows — swaps itself in and reopens automatically. On Android
+  it opens the release download page so the phone can approve the new installer.
+- Everything is rendered on the device; reading a PDF never uses the network. Only the optional
+  update check and download talk to GitHub.
+
+## Desktop
+
+```powershell
+cargo run --release
+cargo build --release          # executable: target/release/paperlane.exe
+cargo test                     # includes a real print-to-PDF spooling check on Windows
+# Optional: keep the two-page PDF spooled by that printing check for inspection
+$env:PAPERLANE_PRINT_CHECK_OUT = "shots/print-check.pdf"; cargo test print_to_pdf_driver
+```
+
+Arguments:
+
+```text
+paperlane [PDF] [--screenshot <file.png>] [--open <PDF>] [--show-print-dialog]
+          [--show-updates] [--check-updates <file.txt>]
+          [--show-pages] [--phone] [--search <text>] [--search-case]
+          [--show-bookmarks] [--bookmark-pages <list>]
+```
+
+- `--screenshot <file.png>` opens the window without taking focus (and behind other windows on
+  Windows), draws about 120 frames, saves the window picture to the PNG and exits. It starts
+  from a clean temporary settings file, so the window size and picture are always the same.
+  This is what Craft Anything uses for visual checks; `shots/now.png` is an example.
+- `--open <PDF>` or a bare PDF path opens that file on launch. Without it, the bundled sample
+  guide opens.
+- `--phone` previews the phone layout in a 412×900 window; `--show-pages` opens the pages
+  panel/sheet on launch. `shots/phone.png` and `shots/phone-sheet.png` show both.
+- `--search <text>` opens the find bar with that query already searched and the first match
+  selected; `--search-case` turns on match-case for it. `shots/search.png` shows the find bar
+  and page highlights, `shots/search-quote.png` a jump to page 2, `shots/search-case.png` the
+  match-case toggle and `shots/search-none.png` the empty state. `--show-bookmarks` opens the
+  Bookmarks tab; `--bookmark-pages "1=Cover,3=Five ways to read deeply,5=Closing notes"` adds
+  bookmarks on launch (1-based pages, optional label). `shots/bookmarks.png`,
+  `shots/pages-bookmarks.png` and `shots/phone-bookmarks.png` show them.
+- `--show-print-dialog` opens the Print dialog on launch; `shots/print-dialog.png` shows it.
+- `--show-updates` opens the Updates dialog on launch and checks GitHub straight away.
+  `--check-updates <file.txt>` does the same check without opening a window, writes a plain-text
+  answer to the file (and prints it), and exits with status 0 when the check worked or 1 when it
+  failed. `shots/updates-available.png`, `updates-downloading.png`, `updates-ready.png`,
+  `updates-uptodate.png`, `updates-error.png` and `updates-phone.png` show the dialog states.
+
+## Download Paperlane on Windows
+
+1. Open <https://github.com/jaredtugaoliveira-bit/paperlane/releases/latest>.
+2. Under **Assets**, download `paperlane-windows-x64.exe`. (The matching `.sha256` file holds its
+   fingerprint if you want to check it.)
+3. Put it in a folder you can write to — for example `%LOCALAPPDATA%\Programs\Paperlane\Paperlane.exe` —
+   and double-click it. There is no installer wizard and no admin prompt is needed there.
+   Keep it in a writable folder: the built-in updater replaces this file in place, so a copy in
+   `C:\Program Files` may need Paperlane to be run as administrator to update itself.
+4. The same executable can be pinned to the taskbar or given a desktop shortcut.
+
+## Built-in updates
+
+- About a second after Paperlane opens, it quietly asks
+  `https://api.github.com/repos/jaredtugaoliveira-bit/paperlane/releases/latest` whether a newer
+  version has been published. A failed quiet check is ignored; reading is never interrupted.
+- When a newer version exists, the update button (top-right of the desktop toolbar, or between
+  the title and search button on a phone-width window) turns terracotta and a toast says
+  `Update available`. Opening it shows the version, release notes, and the current version.
+- **On Windows**, `Download update` fetches `paperlane-windows-x64.exe` plus its `.sha256`
+  checksum. The file is kept only if its SHA-256 matches; otherwise it is deleted and a plain
+  error is shown. `Restart & install` starts a hidden PowerShell helper that waits for the old
+  Paperlane process to exit, copies the verified executable over it, deletes the download and
+  starts the new version. Bookmarks, recent files and window settings live in Paperlane's
+  separate settings file and are kept.
+- **On Android**, the dialog shows the new version and a single `Open download page` button.
+  Android does not allow one app to silently replace itself; the button opens the GitHub release
+  in the phone's browser so the new APK can be downloaded and installed with Android's normal
+  confirmation. The phone app checks GitHub when it opens and when the update button is tapped.
+- If GitHub can't be reached, checking manually shows a plain message with `Try again` and
+  `Open release page`. Reading PDFs continues to work offline.
+- Repository owners publish an update by bumping `version` in `app/Cargo.toml`, committing, and
+  pushing a matching tag (for example `git tag v0.2.1 && git push origin v0.2.1`). The
+  `Release` workflow in `.github/workflows/release.yml` checks that the tag matches `Cargo.toml`,
+  runs the tests, builds `paperlane-windows-x64.exe`, writes its `.sha256`, attaches the Android
+  APK, and creates the GitHub Release that the app reads. `PAPERLANE_GITHUB_REPO` at build time
+  can point a fork at a different `owner/name`; a public repository is required for the
+  password-free update check.
+
+Windows narrower than 1100 points switch to the phone-style single-column layout
+automatically: a slim top bar (document name, search button, pages sheet button, Open), the
+optional find bar, the page canvas, and a bottom bar with page stepping, a typed page box, zoom
+and fit/rotate controls. The sidebar becomes a slide-over sheet over a dimmed backdrop, with
+the same Pages, Bookmarks and Results tabs. `shots/phone-search.png` and
+`shots/phone-results.png` show search in the phone layout.
+
+## Android app
+
+An installable arm64 APK is included at `Paperlane-android.apk` (Android 8.0+). On a phone the
+viewer uses the compact layout from the start. The same instructions are in
+`Install-on-your-phone.txt`, next to the installer.
+
+### Install it on your phone
+
+**You only need one file: `app/Paperlane-android.apk` (about 25 MB), or the same file attached
+to each GitHub Release at <https://github.com/jaredtugaoliveira-bit/paperlane/releases>.** Nothing
+else in this folder goes on the phone, and the phone does not need to be connected to the
+computer except to copy the file across. It needs an Android phone with Android 8.0 or newer and
+a 64-bit ARM processor (almost every Android phone since about 2016). It cannot be installed on
+an iPhone.
+
+1. Copy `Paperlane-android.apk` to the phone: over a USB cable into the phone's Downloads folder,
+   or by sending it to yourself (Google Drive, email, a messaging app), or by downloading it
+   directly on the phone.
+2. On the phone open the Files app (Samsung: "My Files") → Downloads and tap
+   `Paperlane-android.apk`.
+3. If asked, allow installs from that app (for example Files or Chrome): tap Settings, turn on
+   "Allow from this source", go back and tap the file again.
+4. If Play Protect warns that the app is unsafe or was not scanned, tap "More details" →
+   "Install anyway". The warning appears because Paperlane is signed with its own developer key
+   rather than distributed through the Play Store.
+5. Tap Install, then Open. Paperlane appears in the app list and opens with the sample guide;
+   the Open button inside the app opens Android's PDF picker.
+
+The installer was rebuilt for v0.2.0 and verified on the computer: 25,758,644 bytes (SHA-256
+`84190dbe…f3002c`), 441 intact archive entries, package `com.paperlane.reader` 0.2.0 (versionCode
+2), minSdk 26, targetSdk 35, arm64-v8a, no dangerous permissions, and a valid v2 developer
+signature (`apksigner verify` passed). It has not been installed on a physical phone or emulator
+here. If the phone refuses it, note the exact message and the phone model.
+
+- **Open** opens Android's document picker filtered to PDFs; the chosen file's name and bytes
+  come back to the viewer through a small JNI bridge (`src/android_bridge.rs` +
+  `MainActivity.java`). PDFs shared from other apps via "Open with" are accepted too.
+- Page stepping, typed page jump, zoom buttons, pinch zoom, fit width/page and rotate are in
+  the bottom bar; the top bar's search button opens the find bar (field, match counter, match
+  case, previous/next, clear, close). The sheet has Pages, Bookmarks and Results tabs, so
+  searching, bookmarking and renaming work the same way as on the desktop.
+- The top bar has an update button beside the search button. It opens the same Updates dialog as
+  the desktop app; when a newer GitHub Release exists, `Open download page` opens the release in
+  the phone's browser (through `MainActivity.openReleasePage`) so the new APK can be installed
+  with Android's confirmation. Android does not allow silent self-replacement.
+- Printing is currently wired only for Windows; the Android layout has no Print button.
+- The APK was built and checked statically (signature, manifest, packaged native library,
+  update and release-page code present); it has not been launched on a physical phone or emulator
+  in this environment.
+
+Rebuild the APK (the Gradle project lives in `android/`):
+
+```powershell
+rustup target add aarch64-linux-android
+cargo install cargo-ndk
+$env:ANDROID_HOME = "C:\path\to\android-sdk"        # platform 35, build-tools 35.0.0
+$env:ANDROID_NDK_HOME = "C:\path\to\android-ndk-r27c"
+powershell -ExecutionPolicy Bypass -File tools/build_android.ps1
+```
+
+The script runs `cargo ndk … build --lib --release` into `android/app/src/main/jniLibs/`, then
+`gradlew.bat --no-daemon assembleDebug`, and copies the APK to `app/Paperlane-android.apk`.
+Gradle runs without a background daemon.
+
+## Keyboard shortcuts (desktop)
+
+| Action | Shortcut |
+| --- | --- |
+| Open a PDF | `Ctrl+O` |
+| Print | `Ctrl+P` |
+| Toggle page sidebar | `Ctrl+B` |
+| Next / previous page | `→`, `↓`, `PageDown`, `Space` / `←`, `↑`, `PageUp`, `Shift+Space` |
+| First / last page | `Home` / `End` |
+| Zoom in / out | `Ctrl++` / `Ctrl+-` |
+| Fit whole page | `Ctrl+0` |
+| Actual size (100%) | click the zoom percentage |
+| Zoom with the wheel | `Ctrl` + scroll over the page |
+| Rotate clockwise | `R` |
+| Type a page number | click the page field, type, press `Enter` |
+| Find in the document | `Ctrl+F` (focuses the search field) |
+| Next / previous match | `Enter` / `Shift+Enter` while the search field is focused |
+| Close search | `Esc` |
+| Bookmark / unbookmark the current page | `Ctrl+D` |
+| Save a bookmark rename / cancel it | `Enter` / `Esc` while the label field is open |
+
+## Project layout
+
+- `src/main.rs` — argument parsing, window/icon setup, screenshot-friendly viewport options.
+- `src/app.rs` — app state, desktop layout, compact phone layout, dialogs, toasts, shortcuts.
+- `src/pdf.rs` — document loading, texture caching, page / thumbnail rasterisation and rotation.
+- `src/search.rs` — text extraction through a small `hayro` device (glyph text + page-space
+  boxes), match finding, highlight rectangles, result snippets and rotation mapping.
+- `src/printing.rs` — print dialog request, Windows chooser + GDI spooling (with its test).
+- `src/updater.rs` — GitHub Releases check, release-note parsing, SHA-256 download verification,
+  Windows self-replace helper, the update state machine and its tests.
+- `src/android_bridge.rs` — Android file-picker / "open with" / release-page bridge (compiled for Android only).
+- `src/lib.rs` — library root and Android `android_main` entry point.
+- `.github/workflows/ci.yml` — runs tests and a release build on every push to `main`.
+- `.github/workflows/release.yml` — tag-triggered release build and GitHub Release publication.
+- `.gitignore`, `LICENSE` (MIT) — repository housekeeping.
+- `src/theme.rs` — colours, Inter/Inter Display fonts, hand-painted vector icons and widgets.
+- `assets/sample.pdf` — bundled sample guide (generated, committed so Rust builds don't need Python).
+- `assets/fonts/` — Inter 4.1 static fonts (SIL Open Font License, see `Inter-LICENSE.txt`).
+- `android/` — Gradle project, manifest, `MainActivity.java`, launcher icons and `jniLibs/`.
+- `Paperlane-android.apk` — the one file to copy to an Android phone: built, debug-signed arm64
+  APK ready to install.
+- `Install-on-your-phone.txt` — plain-English install steps that sit beside the APK.
+- `tools/generate_sample_pdf.py` — regenerates `assets/sample.pdf` (`pip install reportlab`).
+- `tools/generate_android_icons.py` — regenerates the launcher icons (`pip install pillow`).
+- `tools/build_android.ps1` — one-step Android rebuild and APK copy.
+
+## Known limits
+
+- Pure Rust rendering covers the vast majority of PDFs, but very complex transparency groups or
+  exotic fonts can look slightly different from Adobe Reader. Scanned pages are shown as images.
+- Search reads the text layer a PDF carries (embedded fonts with Unicode maps, standard fonts,
+  Type 3 and invisible OCR text). A purely scanned PDF with no text layer has no words to find
+  until OCR is added; OCR, text selection/copying, annotations and PDF-embedded outlines (the
+  reader's own bookmarks are stored separately on the device) are not included.
+- The search index is built in memory the first time a search runs; very large documents may
+  pause briefly on the first keystroke.
+- Bookmarks are keyed by the file path (or name and size for documents without a path, such as
+  the bundled sample or a file picked on a phone) and kept in the app's settings file. Moving
+  or renaming a file starts it with an empty bookmark list.
+- Printing is Windows-only and prints each page scaled to fit the printer's paper.
+- Automatic self-install of updates is Windows x64 only. Android, Linux and macOS builds check
+  GitHub and then open the release page for a manual download; an automatic updater cannot
+  replace a running executable on those systems in this version.
+- Updates download the whole executable (no delta patches), need access to `api.github.com` and
+  `github.com`, and trust GitHub's TLS plus the release's SHA-256 checksum. The repository is
+  public; if it is ever made private, the password-free update check will stop working until a
+  different distribution method is added.
+- The updater was exercised with unit tests (release parsing, real local HTTP download with a
+  matching and a tampered checksum, and a real PowerShell helper that waits, replaces and
+  relaunches a stand-in file) and with the `--check-updates` command against GitHub. A full
+  two-release click-through inside the running desktop window was not automated here, so the
+  first real in-app update is worth watching once.
+- The Android APK is arm64-only and has not been run on a device in this environment; its
+  update button opens the release page in the phone's browser, which is likewise untested on a
+  physical phone.

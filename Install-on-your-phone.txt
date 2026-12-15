@@ -1,0 +1,52 @@
+PAPERLANE ON YOUR PHONE - HOW TO INSTALL IT
+===========================================
+
+WHICH FILE DO I NEED?
+  Just one:  Paperlane-android.apk  (about 25 MB)
+  It sits at the top of the app folder, right next to this guide, and is also
+  attached to every release at  github.com/jaredtugaoliveira-bit/paperlane/releases
+  You do NOT need any other file from this folder on your phone.
+  (The Windows desktop version is separate and is not used on the phone.)
+
+WHAT KIND OF PHONE DOES IT NEED?
+  - An Android phone (Samsung Galaxy, Google Pixel, OnePlus, Motorola, Xiaomi, ...)
+  - Android 8.0 or newer
+  - A 64-bit phone (almost every Android phone made since about 2016)
+  It does NOT work on an iPhone or iPad, because iPhones cannot install
+  Android .apk files. It also does not work on very old 32-bit Android phones.
+
+HOW TO INSTALL IT
+  1. Copy Paperlane-android.apk to your phone.
+     Easy ways: plug the phone into this computer with its USB cable and copy the
+     file into the phone's "Downloads" folder; or send the file to yourself with
+     Google Drive, email or a messaging app; or download it onto the phone.
+  2. On the phone, open the Files app (on Samsung it is called "My Files"),
+     open Downloads, and tap Paperlane-android.apk.
+  3. The phone may say that for your safety it cannot install unknown apps from
+     this source. Tap Settings, turn on "Allow from this source", go back, and
+     tap the file again.
+  4. If Google Play Protect says the app is unsafe or was not scanned, that is
+     because Paperlane was signed by its own developer and did not come from the
+     Play Store. Tap "More details", then tap "Install anyway".
+  5. Tap Install, wait a few seconds, then tap Open.
+     Paperlane now appears on your home screen or in your app list. It opens with
+     a short sample guide. Tap Open inside the app to choose a PDF stored on your
+     phone, or open a PDF in any file app and pick Paperlane from "Open with".
+
+UPDATES
+  - Paperlane checks GitHub for a newer version when it opens (and when you tap
+    the circular-arrow button in the top bar). Reading PDFs works offline.
+  - Android does not let an app silently replace itself. When an update is found,
+    Paperlane shows what is new and an "Open download page" button. That opens
+    the release page in your browser, where you download the new APK and install
+    it the same way as above. Your bookmarks stay in place.
+
+GOOD TO KNOW
+  - Paperlane needs no account and no extra permissions. Reading a PDF works
+    offline; it only uses the internet when it checks for or opens an update.
+  - Printing is only in the Windows desktop version, not in the phone app.
+  - The installer was checked on this computer: it is complete, made for 64-bit
+    ARM Android phones with Android 8.0 or newer, and correctly signed with its
+    developer key. It has not yet been installed on a real phone here.
+  - If the phone says "App not installed", "not compatible" or something similar,
+    note the exact message and your phone model, and ask for help.

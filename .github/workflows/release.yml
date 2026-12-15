@@ -1,0 +1,74 @@
+name: Release
+
+# Push a tag such as v0.2.1 and this workflow tests, builds and publishes the new
+# version on GitHub Releases. The Paperlane app checks that release to update itself.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo builds
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check that the tag matches Cargo.toml
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $line = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $line) { throw "Could not read the version from Cargo.toml." }
+          $version = $line.Matches[0].Groups[1].Value
+          if ("v$version" -ne $tag) {
+            throw "Tag $tag does not match Cargo.toml version $version. Bump Cargo.toml first, then tag v$version."
+          }
+          Write-Host "Tag $tag matches Cargo.toml version $version."
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Build release executable
+        run: cargo build --release --locked
+
+      - name: Package release files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          Copy-Item target/release/paperlane.exe dist/paperlane-windows-x64.exe
+          $exeHash = (Get-FileHash dist/paperlane-windows-x64.exe -Algorithm SHA256).Hash.ToLower()
+          $exeLine = "$exeHash  paperlane-windows-x64.exe`n"
+          [System.IO.File]::WriteAllText("$PWD/dist/paperlane-windows-x64.exe.sha256", $exeLine, [System.Text.UTF8Encoding]::new($false))
+
+          if (-not (Test-Path Paperlane-android.apk)) { throw "Paperlane-android.apk is missing." }
+          Copy-Item Paperlane-android.apk dist/Paperlane-android.apk
+          $apkHash = (Get-FileHash dist/Paperlane-android.apk -Algorithm SHA256).Hash.ToLower()
+          $apkLine = "$apkHash  Paperlane-android.apk`n"
+          [System.IO.File]::WriteAllText("$PWD/dist/Paperlane-android.apk.sha256", $apkLine, [System.Text.UTF8Encoding]::new($false))
+
+          Get-ChildItem dist | Select-Object Name, Length
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release create $tag `
+            dist/paperlane-windows-x64.exe `
+            dist/paperlane-windows-x64.exe.sha256 `
+            dist/Paperlane-android.apk `
+            dist/Paperlane-android.apk.sha256 `
+            --title "Paperlane $tag" `
+            --generate-notes `
+            --latest

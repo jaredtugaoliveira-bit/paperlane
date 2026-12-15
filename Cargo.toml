@@ -1,0 +1,51 @@
+[package]
+name = "paperlane"
+version = "0.2.0"
+edition = "2021"
+description = "Paperlane — a calm desktop PDF reader built with Rust and egui"
+license = "MIT"
+
+[lib]
+name = "paperlane_core"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "paperlane"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", features = ["persistence", "android-game-activity"] }
+egui = "0.38"
+hayro = "0.10"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = "1"
+sha2 = "0.10"
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd = "0.18"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+winit = "0.30"
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30", features = ["android-game-activity"] }
+android_logger = "0.15"
+log = "0.4"
+jni = "0.22"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+raw-window-handle = "0.6"
+
+[profile.dev]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
