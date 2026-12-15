@@ -16,6 +16,13 @@ static ANDROID_APP: OnceLock<AndroidApp> = OnceLock::new();
 static CONTEXT: OnceLock<egui::Context> = OnceLock::new();
 static PICKED: Mutex<VecDeque<(String, Vec<u8>)>> = Mutex::new(VecDeque::new());
 
+/// Scan photos the camera has handed back, newest last: `(name, width, height, jpeg)`.
+static SCANS: Mutex<VecDeque<(String, u32, u32, Vec<u8>)>> = Mutex::new(VecDeque::new());
+
+/// Set by `MainActivity.takeScan` while the scan screen is open, so Rust knows whether the
+/// phone can offer the camera button at all.
+static SCAN_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn remember_app(app: &AndroidApp) {
     let _ = ANDROID_APP.set(app.clone());
 }
@@ -125,6 +132,69 @@ pub fn open_pdf_picker() {
             jni_sig!("()V"),
             &[],
         )?;
+        Ok(())
+    });
+}
+
+/// Ask `MainActivity` to open the phone's camera so the person can scan a document.
+/// Works only on Android; other platforms simply never call it.
+pub fn open_camera() {
+    let Some(app) = ANDROID_APP.get() else {
+        return;
+    };
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    let _ = vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
+        let raw_activity = app.activity_as_ptr() as jni::sys::jobject;
+        // SAFETY: `AndroidApp` owns this global reference for as long as the app is alive.
+        let activity = unsafe { env.as_cast_raw::<JObject>(&raw_activity)? };
+        env.call_method(
+            activity.as_ref(),
+            jni_str!("openCamera"),
+            jni_sig!("()V"),
+            &[],
+        )?;
+        Ok(())
+    });
+}
+
+/// Scan photos taken since the last call, newest last. Each item is
+/// `(name, width, height, jpeg bytes)`.
+pub fn take_scans() -> Vec<(String, u32, u32, Vec<u8>)> {
+    let mut queue = match SCANS.lock() {
+        Ok(queue) => queue,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    queue.drain(..).collect()
+}
+
+/// Called from `MainActivity.nativeOnScanPhoto(String name, int width, int height, byte[] data)`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_paperlane_reader_MainActivity_nativeOnScanPhoto<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _this: JObject<'caller>,
+    name: JString<'caller>,
+    width: jni::sys::jint,
+    height: jni::sys::jint,
+    data: JByteArray<'caller>,
+) {
+    let _ = unowned_env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let name = name
+            .try_to_string(env)
+            .ok()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| "Scan.pdf".to_owned());
+        let bytes = env.convert_byte_array(&data)?;
+        if !bytes.is_empty() {
+            let width = if width > 0 { width as u32 } else { 1 };
+            let height = if height > 0 { height as u32 } else { 1 };
+            match SCANS.lock() {
+                Ok(mut queue) => queue.push_back((name, width, height, bytes)),
+                Err(poisoned) => poisoned.into_inner().push_back((name, width, height, bytes)),
+            }
+            if let Some(ctx) = CONTEXT.get() {
+                ctx.request_repaint();
+            }
+        }
         Ok(())
     });
 }

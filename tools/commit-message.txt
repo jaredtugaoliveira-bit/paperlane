@@ -1,1 +1,1 @@
-v0.2.6: declare the internet permission so the phone's network rules let the app connect
+v0.2.7: camera scan to PDF — photograph a document and read it

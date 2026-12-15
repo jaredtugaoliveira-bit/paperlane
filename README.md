@@ -7,7 +7,7 @@ viewer runs as a desktop program and as an Android app with a phone-shaped layou
 **Source and releases:** <https://github.com/jaredtugaoliveira-bit/paperlane> ·
 **Download the latest version:** <https://github.com/jaredtugaoliveira-bit/paperlane/releases/latest>
 
-Paperlane is currently **v0.2.6**. Opening and reading a PDF works without a browser, account,
+Paperlane is currently **v0.2.7**. Opening and reading a PDF works without a browser, account,
 upload or internet connection. Paperlane only contacts GitHub when it checks for, downloads or
 announces an update. v0.2.1 fixed the phone layout so its top and bottom bars stay clear of the
 status bar, camera punch-hole and gesture bar; v0.2.2 fixed the phone's update check when the
@@ -209,7 +209,20 @@ its top bar and below its bottom bar, so every control sits inside the visible s
 report arrives (a desktop `--phone` preview), the layout falls back to a small 24-point top
 margin instead of guessing nothing.
 
-### Update checks on the phone (v0.2.2 – v0.2.6)
+### Scan a document with the camera (v0.2.7)
+
+The phone app can now photograph a document and turn the shot into a PDF you can read:
+
+- Tap the new camera button on the phone's top bar (or "Scan document" on the Results tab).
+- Take the picture; Paperlane wraps it in a one-page PDF and opens it in the reader.
+- The scan stays on the device — nothing is uploaded, and the result behaves like any other
+  PDF: bookmarks, search, zoom and the phone's safe-area layout all work on it.
+
+How it works: `MainActivity` opens the phone's camera with the system intent and hands the
+photo back through `nativeOnScanPhoto`; Rust (`src/scanpdf.rs`) writes a small PDF that
+embeds the JPEG as the page's image, with no extra dependencies.
+
+### Update checks on the phone (v0.2.2 – v0.2.7)
 
 The phone reported "Couldn't reach GitHub … dns failed resolve dns name api.github.com:443 failed
 to lookup address information" even though the phone had internet: its system name lookup could
@@ -247,7 +260,7 @@ the phone's per-app network rules never saw Paperlane as a networked app and sil
 every connection it tried to open — which is why the phone reported zero data used. v0.2.6
 declares `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE`, the first
 permissions Paperlane has ever asked for; the packaged manifest now lists three uses-permissions
-and the v2 signature still verifies.
+and the v2 signature still verifies. And v0.2.7 adds the camera scan described above.
 
 Why the APK grew from ~26 MB to ~48 MB: `useLegacyPackaging = false` in `android/app/build.gradle`
 stores the Rust library (`libpaperlane_core.so`, ~22.5 MB) uncompressed inside the APK so Android

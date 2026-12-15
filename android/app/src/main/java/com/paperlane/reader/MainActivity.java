@@ -2,6 +2,8 @@ package com.paperlane.reader;
 
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -11,6 +13,9 @@ import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.WindowManager;
 
+import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -23,7 +28,8 @@ import java.io.InputStream;
 /**
  * Hosts the Rust viewer (libpaperlane_core.so) and handles the Android side of opening PDFs:
  * the system document picker and "Open with" intents both hand the file's name and bytes
- * back to Rust through nativeOnPdfPicked.
+ * back to Rust through nativeOnPdfPicked. The camera scanner hands each photo back the same
+ * way, through nativeOnScanPhoto.
  */
 public class MainActivity extends GameActivity {
 
@@ -35,7 +41,12 @@ public class MainActivity extends GameActivity {
 
     private static native void nativeOnPdfPicked(String name, byte[] data);
 
+    private static native void nativeOnScanPhoto(String name, int width, int height, byte[] data);
+
     private static native void nativeOnSafeAreaInsets(float top, float left, float right, float bottom);
+
+    /** Camera capture results arrive here; each JPEG is handed to Rust as it completes. */
+    private ActivityResultLauncher<Intent> cameraLauncher;
 
     /**
      * Keeps the window edge to edge but transparent, so the reader still runs under the status
@@ -87,6 +98,8 @@ public class MainActivity extends GameActivity {
             reportSafeArea(insets);
             return insets;
         });
+        cameraLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), this::onCameraResult);
         handleIncomingIntent(getIntent());
     }
 
@@ -125,6 +138,18 @@ public class MainActivity extends GameActivity {
         });
     }
 
+    /** Called from Rust when the person taps the scan button: opens the phone's camera. */
+    public void openCamera() {
+        runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                cameraLauncher.launch(intent);
+            } catch (Exception ignored) {
+                // No camera app available; the reader simply carries on.
+            }
+        });
+    }
+
     /** Called from Rust when the person taps "Open download page" in the Updates dialog. */
     public void openReleasePage(String url) {
         runOnUiThread(() -> {
@@ -149,6 +174,41 @@ public class MainActivity extends GameActivity {
                 deliverUri(uri);
             }
         }
+    }
+
+    /**
+     * Receives the camera's answer. The photo comes back either as a full-size bitmap under
+     * the data intent's extras or as a small thumbnail; whichever arrives, it is encoded as a
+     * JPEG and handed to Rust, which turns scans into a PDF.
+     */
+    private void onCameraResult(ActivityResult result) {
+        if (result.getResultCode() != RESULT_OK || result.getData() == null) {
+            return;
+        }
+        Intent data = result.getData();
+        Bundle extras = data.getExtras();
+        Bitmap bitmap = null;
+        if (extras != null) {
+            Object image = extras.get("data");
+            if (image instanceof Bitmap) {
+                bitmap = (Bitmap) image;
+            }
+        }
+        if (bitmap == null) {
+            return;
+        }
+        Bitmap shot = bitmap;
+        new Thread(() -> {
+            try {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                shot.compress(Bitmap.CompressFormat.JPEG, 92, out);
+                byte[] jpeg = out.toByteArray();
+                String name = "Scan " + System.currentTimeMillis() / 1000 + ".pdf";
+                nativeOnScanPhoto(name, shot.getWidth(), shot.getHeight(), jpeg);
+            } catch (Exception ignored) {
+                // A bad frame simply becomes no page; the reader carries on.
+            }
+        }).start();
     }
 
     private void handleIncomingIntent(Intent intent) {

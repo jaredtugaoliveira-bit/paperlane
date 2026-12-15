@@ -8,6 +8,7 @@ pub mod app;
 pub mod android_bridge;
 pub mod pdf;
 pub mod printing;
+pub mod scanpdf;
 pub mod search;
 pub mod theme;
 pub mod updater;

@@ -175,6 +175,7 @@ pub enum Icon {
     Edit,
     Update,
     Check,
+    Camera,
 }
 
 fn arrow_head(painter: &Painter, tip: Pos2, dir: Vec2, size: f32, color: Color32) {
@@ -422,6 +423,15 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             arrow_head(painter, tip, tangent, 4.2 * u, color);
             painter.line_segment([p(0.0, -3.4), p(0.0, 4.2)], stroke);
             arrow_head(painter, p(0.0, 5.8), Vec2::new(0.0, 1.0), 4.0 * u, color);
+        }
+        Icon::Camera => {
+            // A simple camera: body with a lens circle and a small viewfinder bump.
+            let rect = Rect::from_min_max(p(-8.5, -4.5), p(8.5, 7.5));
+            painter.rect_stroke(rect, CornerRadius::same(2), thin, StrokeKind::Inside);
+            painter.rect_stroke(Rect::from_min_max(p(-3.5, -7.0), p(3.5, -4.5)), CornerRadius::same(1), thin, StrokeKind::Inside);
+            painter.circle_stroke(p(0.0, 1.5), 3.6 * u, thin);
+            painter.circle_filled(p(0.0, 1.5), 1.4 * u, color);
+            painter.circle_filled(p(5.8, -2.6), 0.9 * u, color);
         }
         Icon::Check => {
             painter.add(line(vec![p(-8.0, 0.4), p(-2.6, 5.8), p(8.2, -5.6)], stroke));

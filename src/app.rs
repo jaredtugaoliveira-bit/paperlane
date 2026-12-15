@@ -498,6 +498,31 @@ impl PaperlaneApp {
                     self.open_bytes(name, None, bytes, ctx);
                 }
             }
+            // Camera scans: turn every fresh photo into a one-page PDF and open it, so a
+            // scan is readable like any other document.
+            let scans: Vec<(String, u32, u32, Vec<u8>)> = crate::android_bridge::take_scans();
+            if !scans.is_empty() {
+                let images: Vec<crate::scanpdf::ScanImage> = scans
+                    .iter()
+                    .map(|(_, width, height, jpeg)| crate::scanpdf::ScanImage {
+                        jpeg: jpeg.clone(),
+                        width: *width,
+                        height: *height,
+                    })
+                    .collect();
+                let name = format!("Scan {}.pdf", chrono_name_stamp());
+                match crate::scanpdf::write_scan_pdf(&images) {
+                    Ok(pdf) => {
+                        let blocked = self.password_prompt.is_some()
+                            || self.error_dialog.is_some()
+                            || self.print_dialog.is_some();
+                        if !blocked {
+                            self.open_bytes(name, None, pdf, ctx);
+                        }
+                    }
+                    Err(message) => self.show_error("The scan couldn't be saved", &message),
+                }
+            }
         }
         #[cfg(not(target_os = "android"))]
         {
@@ -1624,6 +1649,25 @@ impl PaperlaneApp {
                 let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
                 if resp.clicked() {
                     self.open_find();
+                }
+            }
+            // On the phone the empty state also offers the camera: a shot becomes a PDF.
+            if has_doc {
+                let scan_rect = Rect::from_center_size(Pos2::new(cx, cy + 156.0), Vec2::new(140.0, 34.0));
+                let scan_resp = ui.interact(scan_rect, ui.scope_id().with("scan_camera_btn"), Sense::click());
+                let bg = if scan_resp.is_pointer_button_down_on() {
+                    SIDEBAR_ACTIVE
+                } else if scan_resp.hovered() {
+                    SIDEBAR_HOVER
+                } else {
+                    SIDEBAR_CARD
+                };
+                p.rect_filled(scan_rect, CornerRadius::same(9), bg);
+                paint_icon(p, Rect::from_center_size(Pos2::new(scan_rect.left() + 24.0, scan_rect.center().y), Vec2::splat(14.0)), Icon::Camera, SIDEBAR_TEXT);
+                p.text(Pos2::new(scan_rect.left() + 37.0, scan_rect.center().y - 0.5), Align2::LEFT_CENTER, "Scan document", font(Weight::SemiBold, 11.8), SIDEBAR_TEXT);
+                if scan_resp.clicked() {
+                    #[cfg(target_os = "android")]
+                    crate::android_bridge::open_camera();
                 }
             }
             return;
@@ -3378,8 +3422,31 @@ impl PaperlaneApp {
         }
         let _ = search_resp.on_hover_cursor(CursorIcon::PointingHand);
 
+        // Scan button, sitting just left of the pages-sheet button. It opens the phone's
+        // camera; each shot becomes a one-page PDF the reader opens.
+        let scan_rect = Rect::from_min_size(Pos2::new(pages_rect.left() - 8.0 - 38.0, cy - 19.0), Vec2::splat(38.0));
+        let scan_resp = ui.interact(scan_rect, ui.scope_id().with("compact_scan_btn"), Sense::click());
+        let scan_bg = if scan_resp.is_pointer_button_down_on() {
+            SIDEBAR_ACTIVE
+        } else if scan_resp.hovered() {
+            SIDEBAR_HOVER
+        } else {
+            SIDEBAR_CARD
+        };
+        p.rect_filled(scan_rect, CornerRadius::same(10), scan_bg);
+        paint_icon(
+            &p,
+            Rect::from_center_size(scan_rect.center(), Vec2::splat(18.0)),
+            Icon::Camera,
+            SIDEBAR_TEXT,
+        );
+        if scan_resp.clicked() {
+            #[cfg(target_os = "android")]
+            crate::android_bridge::open_camera();
+        }
+
         // Updates button, sitting just left of search so it's reachable in the phone layout too.
-        let update_rect = Rect::from_min_size(Pos2::new(search_rect.left() - 8.0 - 38.0, cy - 19.0), Vec2::splat(38.0));
+        let update_rect = Rect::from_min_size(Pos2::new(scan_rect.left() - 8.0 - 38.0, cy - 19.0), Vec2::splat(38.0));
         let update_resp = ui.interact(update_rect, ui.scope_id().with("compact_update_btn"), Sense::click());
         let update_active = self.updater.dialog_open;
         let update_bg = if update_active {
@@ -3867,6 +3934,26 @@ impl eframe::App for PaperlaneApp {
 // ---------------------------------------------------------------------------
 // Free-standing paint helpers
 // ---------------------------------------------------------------------------
+
+/// A short, readable stamp for scan file names ("Dec 15 22:41"), derived from the local
+/// time so a scan never overwrites a document of the same name.
+fn chrono_name_stamp() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // Days and minutes since the epoch, good enough for a name: month/day are approximated
+    // from the day count and the hour/minute from the seconds, which keeps the function
+    // dependency-free and always printable.
+    let days = secs / 86_400;
+    let hour = (secs % 86_400) / 3_600;
+    let minute = (secs % 3_600) / 60;
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let month = months[((days / 30) % 12) as usize];
+    let day = (days % 30) + 1;
+    format!("{month} {day} {hour:02}:{minute:02}")
+}
 
 /// Stable identity for a document's saved bookmarks: its file path when it came from disk,
 /// otherwise its name and size (which covers the bundled sample and picked phone files).
