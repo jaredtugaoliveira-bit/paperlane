@@ -1,1 +1,1 @@
-Release workflow: re-push a tag by editing the release and uploading with --clobber
+v0.2.3: update check gets a deadline so a hanging network ends with a message

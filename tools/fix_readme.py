@@ -1,20 +1,24 @@
 import io
 p = "README.md"
 s = io.open(p, encoding="utf-8").read()
-old = """- The Android APK is arm64-only and has not been run on a device in this environment; its
-  update button opens the release page in the phone's browser, which is likewise untested on a
-  physical phone. The safe-area fix (v0.2.1) is verified statically: the packaged `MainActivity`
-  contains `styleSystemUI`, `reportSafeArea` and the `nativeOnSafeAreaInsets(float, float, float,
-  float)` JNI method, and the compact layout draws clear spacers for whatever Android reports.
+old = """The installer was rebuilt for v0.2.2 and verified on the computer: 25,790,464 bytes (SHA-256
+`7f40beb8…97a87`), 441 intact archive entries, package `com.paperlane.reader` 0.2.2
+(versionCode 4), minSdk 26, targetSdk 35, arm64-v8a, no dangerous permissions, and a valid v2
+developer signature. v0.2.1 keeps the app's top and bottom bars clear of the phone's status bar,
+camera punch-hole and gesture bar ("Screen safe areas" below); v0.2.2 fixes the phone's update
+check when the phone's own name lookup fails ("Update checks on the phone" below). It has not
+been installed on a physical phone or emulator here. If the phone refuses it, note the exact
+message and the phone model.
 """
-new = """- The Android APK is arm64-only and has not been run on a device in this environment; its
-  update button opens the release page in the phone's browser, which is likewise untested on a
-  physical phone. The safe-area fix (v0.2.1) is verified statically: the packaged `MainActivity`
-  contains `styleSystemUI`, `reportSafeArea` and the `nativeOnSafeAreaInsets(float, float, float,
-  float)` JNI method, and the compact layout draws clear spacers for whatever Android reports.
-  The v0.2.2 DNS fallback is verified the same way: the packaged `libpaperlane_core.so` carries
-  the `getAllByName` JNI call and the new plain-English error wording, and a unit test covers the
-  wording; whether the phone's resolver fallback actually reaches GitHub is for the device to say.
+new = """The installer was rebuilt for v0.2.3 and verified on the computer: 25,814,368 bytes (SHA-256
+`639d8528…02315`), 441 intact archive entries, package `com.paperlane.reader` 0.2.3
+(versionCode 5), minSdk 26, targetSdk 35, arm64-v8a, no dangerous permissions, and a valid v2
+developer signature. v0.2.1 keeps the app's top and bottom bars clear of the phone's status bar,
+camera punch-hole and gesture bar ("Screen safe areas" below); v0.2.2 fixes the phone's update
+check when the phone's own name lookup fails; v0.2.3 gives the check a deadline so a hanging
+network ends with a message ("Update checks on the phone" below). It has not been installed on
+a physical phone or emulator here. If the phone refuses it, note the exact message and the phone
+model.
 """
 if old not in s:
     raise SystemExit("pattern not found")

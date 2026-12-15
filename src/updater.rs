@@ -93,7 +93,14 @@ fn call_with_dns_fallback(agent: &ureq::Agent, url: &str, accept: &str) -> Resul
             .unwrap_or(url);
         if let Some(address) = crate::android_bridge::resolve_host(host) {
             let fallback_url = url.replacen(host, &address, 1);
-            let retried = agent
+            // A phone that resolves the name but silently drops the connection must not
+            // hang the check: a stricter agent ends the attempt with a message instead.
+            let strict = ureq::AgentBuilder::new()
+                .user_agent(USER_AGENT)
+                .timeout_connect(Duration::from_secs(6))
+                .timeout(Duration::from_secs(12))
+                .build();
+            let retried = strict
                 .get(&fallback_url)
                 .set("Accept", accept)
                 .set("Host", host)
@@ -106,6 +113,27 @@ fn call_with_dns_fallback(agent: &ureq::Agent, url: &str, accept: &str) -> Resul
     // One plain retry after a short pause covers flaky first lookups.
     std::thread::sleep(Duration::from_millis(400));
     agent.get(url).set("Accept", accept).call()
+}
+
+/// The whole check runs in a background thread, but a network that accepts the request and
+/// then says nothing would still leave the spinner spinning forever. This wrapper gives the
+/// check one generous overall deadline (30 seconds); past it the spinner becomes a message.
+fn with_deadline<T, F>(work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    match rx.recv_timeout(std::time::Duration::from_secs(30)) {
+        Ok(result) => result,
+        Err(_) => Err(
+            "GitHub took too long to answer. Please check the connection and try again, or open the release page."
+                .to_owned(),
+        ),
+    }
 }
 
 /// True when ureq's transport text says the name could not be resolved rather than,
@@ -128,8 +156,10 @@ fn looks_like_dns_failure_result(result: &Result<ureq::Response, ureq::Error>) -
 fn http_agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .user_agent(USER_AGENT)
-        .timeout_connect(Duration::from_secs(8))
-        .timeout(Duration::from_secs(25))
+        // Phones whose network silently drops a request must still get an answer: the
+        // connect and overall limits end the attempt with a message instead of a spinner.
+        .timeout_connect(Duration::from_secs(6))
+        .timeout(Duration::from_secs(15))
         .build()
 }
 
@@ -320,8 +350,15 @@ fn parse_release_value(value: &Value) -> Result<ReleaseInfo, String> {
     })
 }
 
-/// Asks GitHub for the latest release and compares it with `current`.
+/// Asks GitHub for the latest release and compares it with `current`, under one overall
+/// deadline: a network that accepts the request and then says nothing must still end with a
+/// message instead of a spinner that never stops.
 pub fn check_for_update(current: &Version) -> Result<CheckOutcome, String> {
+    let current = current.clone();
+    with_deadline(move || check_for_update_inner(&current))
+}
+
+fn check_for_update_inner(current: &Version) -> Result<CheckOutcome, String> {
     let agent = http_agent();
     let response = github_get(&agent, &latest_release_url(), "application/vnd.github+json")?;
     let body = response
