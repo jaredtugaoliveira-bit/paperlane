@@ -199,6 +199,58 @@ pub extern "system" fn Java_com_paperlane_reader_MainActivity_nativeOnScanPhoto<
     });
 }
 
+/// Called from `CameraScanActivity.analyseFrame`: runs the paper detector on one preview
+/// frame and returns ten numbers — a found flag, the four corners in the frame's pixels,
+/// and the confidence. Java packs them into its DetectionResult.
+///
+/// The bridge's `EnvUnowned::with_env` returns an `EnvOutcome` this crate cannot name,
+/// so the numbers are computed first (no env needed) and the array is built in a single
+/// `with_env` whose closure returns the object directly.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_paperlane_reader_CameraScanActivity_nativeDetectFrame<'caller>(
+    mut unowned_env: EnvUnowned<'caller>,
+    _this: JObject<'caller>,
+    data: JByteArray<'caller>,
+    width: jni::sys::jint,
+    height: jni::sys::jint,
+) -> jni::objects::JObject<'caller> {
+    let _ = (width, height);
+    // Convert the JPEG and run the detector inside one `with_env`, stashing the numbers.
+    let _ = unowned_env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let bytes = env.convert_byte_array(&data)?;
+        let mut numbers = [0.0f32; 10];
+        if let Some(detection) = crate::scanfix::detect_document(&bytes) {
+            numbers[0] = 1.0;
+            numbers[1] = detection.quad.top_left.x;
+            numbers[2] = detection.quad.top_left.y;
+            numbers[3] = detection.quad.top_right.x;
+            numbers[4] = detection.quad.top_right.y;
+            numbers[5] = detection.quad.bottom_right.x;
+            numbers[6] = detection.quad.bottom_right.y;
+            numbers[7] = detection.quad.bottom_left.x;
+            numbers[8] = detection.quad.bottom_left.y;
+            numbers[9] = detection.confidence;
+        }
+        if let Ok(mut slot) = DETECT_NUMBERS.lock() {
+            *slot = numbers;
+        }
+        Ok(())
+    });
+    // Build and return the float[10]. The bridge hands the closure's Result back as an
+    // `EnvOutcome`, which resolves to the value with the crate's "throw and default"
+    // policy — the same pattern its own examples use for object-returning native methods.
+    unowned_env
+        .with_env(|env| -> Result<jni::objects::JObject<'caller>, jni::errors::Error> {
+            let numbers = DETECT_NUMBERS.lock().map(|slot| *slot).unwrap_or([0.0f32; 10]);
+            let array = env.new_float_array(10)?;
+            array.set_region(env, 0, &numbers)?;
+            Ok(array.into())
+        })
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+static DETECT_NUMBERS: Mutex<[f32; 10]> = Mutex::new([0.0f32; 10]);
+
 /// Ask `MainActivity` to open an https link (the GitHub release page) in the phone's browser.
 pub fn open_url(url: &str) {
     let Some(app) = ANDROID_APP.get() else {

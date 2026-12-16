@@ -117,6 +117,10 @@ public class MainActivity extends GameActivity {
     protected void onResume() {
         super.onResume();
         styleSystemUI();
+        // Report the insets again: returning from the scanner or another app can change
+        // them, and the bars must stay clear of the round corners and the controls.
+        View decorView = getWindow().getDecorView();
+        decorView.post(() -> reportSafeArea(decorView.getRootWindowInsets()));
     }
 
     /** Called from Rust when the person taps Open; shows Android's PDF document picker. */
@@ -145,12 +149,19 @@ public class MainActivity extends GameActivity {
     public void openCamera() {
         runOnUiThread(() -> {
             try {
-                Intent intent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
-                cameraLauncher.launch(intent);
+                Intent intent = new Intent(this, CameraScanActivity.class);
+                startActivity(intent);
             } catch (Exception ignored) {
-                // No camera app available; the reader simply carries on.
+                // No camera activity available; the reader simply carries on.
             }
         });
+    }
+
+    /** Hands a captured photo to the Rust reader through the JNI bridge. */
+    static void deliverScan(String name, byte[] jpeg, int width, int height) {
+        // The queue in android_bridge.rs takes it from here; the JNI export below is the
+        // single entry point both the live scanner and the system camera use.
+        nativeOnScanPhoto(name, width, height, jpeg);
     }
 
     /** Called from Rust when the person taps "Open download page" in the Updates dialog. */

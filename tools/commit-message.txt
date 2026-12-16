@@ -1,15 +1,19 @@
-v0.2.9: detection that works on uniform backgrounds, and edges that stay clear
+v0.3.0: the live scanner — an edge line over the camera and auto-capture
 
-The person's pamphlet had a very uniform background and the detection missed it, and the
-phone layout still overlapped the screen edges. Three fixes:
+The person saw no effort to find the page and no line showing the detected edge, and the
+layout still overlapped the screen edges. Three changes:
 
-- scanfix.rs: corner detection no longer uses an absolute brightness threshold. It now
-  measures the background's brightness from the frame's edges and walks out from the
-  centre while pixels differ from it, with the threshold scaled to the photo's own
-  contrast — so a pale sheet on a pale table is found just as well as bright paper on a
-  dark table. New test for the pale-sheet-over-uniform-background case.
-- MainActivity: the safe-area report now includes the tappableElement insets, so the
-  rounded screen corners and the gesture area are kept clear too.
-- the compact phone layout pads its top bar and bottom bar by the reported side insets,
-  so the logo, the Open button and the page controls stay reachable and never sit under
-  the round corners.
+- new CameraScanActivity (CameraX): a live camera preview with the detected paper's edge
+  drawn over it (an orange outline plus a soft fill), fed by a new Rust detector
+  (scanfix::detect_document) that runs on every preview frame and reports the four
+  corners and a confidence. When the detection stays confident for a moment, the app
+  takes the full-resolution photo by itself — no button press — and hands it to the
+  reader. The system camera stays as the fallback.
+- scanfix.rs: detect_document plus a scored corner find (coverage and contrast) so the
+  confidence reflects how much of the frame the sheet covers and how clear its edges
+  are; two new tests.
+- MainActivity: the safe-area insets are re-reported on resume (returning from the
+  scanner can change them), so the top and bottom bars stay clear of the round corners
+  and the gesture controls.
+- CameraX dependencies added to the Gradle build; the new activity is declared in the
+  manifest.

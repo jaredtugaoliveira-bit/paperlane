@@ -35,6 +35,54 @@ pub struct StraightenedScan {
     pub height: u32,
 }
 
+/// The result of looking for paper in a frame: the quad's corners in the frame's own
+/// pixels, plus how confident the find is (how much of the frame the sheet covers and how
+/// clear its edges are against the background). The camera screen uses this to draw the
+/// edge line and to decide when to capture on its own.
+pub struct Detection {
+    /// The paper's corners in the frame's pixels (top-left, top-right, bottom-right,
+    /// bottom-left), plus the frame's width and height they were measured against.
+    pub quad: DocumentQuad,
+    pub frame_width: u32,
+    pub frame_height: u32,
+    /// 0..1: how much of the frame the sheet covers and how crisp its edges are.
+    pub confidence: f32,
+}
+
+/// Looks for paper in a photo and reports where it is, without warping anything. This is
+/// the camera screen's live detector: it runs on small preview frames and its corners are
+/// in the preview's own pixels. `None` when no paper is found.
+pub fn detect_document(jpeg_bytes: &[u8]) -> Option<Detection> {
+    let source = image::load_from_memory(jpeg_bytes).ok()?;
+    let (width, height) = source.dimensions();
+    if width < 16 || height < 16 {
+        return None;
+    }
+    let grey = to_grey(&source, width, height);
+    let (quad, small_w, small_h, contrast_ratio, coverage) = find_document_quad_scored(&grey, width, height)?;
+    // Scale the corners back to the frame's own pixels.
+    let scale = width as f32 / small_w as f32;
+    let scale_y = height as f32 / small_h as f32;
+    let scale_point = |corner: Corner| Corner { x: corner.x * scale, y: corner.y * scale_y };
+    let quad = DocumentQuad {
+        top_left: scale_point(quad.top_left),
+        top_right: scale_point(quad.top_right),
+        bottom_right: scale_point(quad.bottom_right),
+        bottom_left: scale_point(quad.bottom_left),
+    };
+    // Confidence: a sheet that covers most of the frame and shows a clear contrast
+    // against its background scores high; a sliver or a washed-out edge scores low.
+    let coverage_score = coverage.clamp(0.0, 1.0);
+    let contrast_score = (contrast_ratio / 60.0).clamp(0.0, 1.0);
+    let confidence = (coverage_score * 0.6 + contrast_score * 0.4).clamp(0.0, 1.0);
+    Some(Detection {
+        quad,
+        frame_width: width,
+        frame_height: height,
+        confidence,
+    })
+}
+
 /// Tries to straighten one photo: find the paper, warp it into a clean rectangle and
 /// re-encode it. Returns `None` when no paper can be found (or anything else fails), in
 /// which case the caller keeps the original photo.
@@ -214,6 +262,72 @@ fn find_document_quad(grey: &[u8], width: u32, height: u32) -> Option<DocumentQu
         bottom_right: ordered[2],
         bottom_left: ordered[3],
     })
+}
+
+/// The same find, scored: returns the quad plus the small image's size (so the caller can
+/// scale the corners back), the sheet-versus-background contrast in grey units, and how
+/// much of the frame the sheet covers (0..1). Used by `detect_document` for the camera's
+/// live edge line and confidence.
+fn find_document_quad_scored(
+    grey: &[u8],
+    width: u32,
+    height: u32,
+) -> Option<(DocumentQuad, u32, u32, f32, f32)> {
+    let quad = find_document_quad(grey, width, height)?;
+    // Measure the small image again for the score: the background ring and the sheet's
+    // own level, exactly as the walk used them.
+    let at = |x: f32, y: f32| -> u8 {
+        let xi = (x.round().max(0.0) as usize).min(width as usize - 1);
+        let yi = (y.round().max(0.0) as usize).min(height as usize - 1);
+        grey[yi * width as usize + xi]
+    };
+    let mut samples: Vec<u32> = Vec::new();
+    let step = (width.min(height) / 16).max(1);
+    for x in (0..width as u32).step_by(step as usize) {
+        samples.push(at(x as f32, 0.0) as u32);
+        samples.push(at(x as f32, height as f32 - 1.0) as u32);
+    }
+    for y in (0..height as u32).step_by(step as usize) {
+        samples.push(at(0.0, y as f32) as u32);
+        samples.push(at(width as f32 - 1.0, y as f32) as u32);
+    }
+    let background = if samples.is_empty() {
+        96.0
+    } else {
+        samples.iter().sum::<u32>() as f32 / samples.len() as f32
+    };
+    let mut centre_peak = 0u32;
+    let patch = (width.min(height) / 10).max(1);
+    for dy in -(patch as i32)..=(patch as i32) {
+        for dx in -(patch as i32)..=(patch as i32) {
+            let value = at(
+                width as f32 / 2.0 + dx as f32,
+                height as f32 / 2.0 + dy as f32,
+            ) as u32;
+            centre_peak = centre_peak.max(value);
+        }
+    }
+    let contrast = (centre_peak as f32 - background).abs();
+    // Coverage: the quad's area over the frame's area.
+    let area = polygon_area(&[
+        quad.top_left,
+        quad.top_right,
+        quad.bottom_right,
+        quad.bottom_left,
+    ]);
+    let coverage = (area / (width as f32 * height as f32)).clamp(0.0, 1.0);
+    Some((quad, width, height, contrast, coverage))
+}
+
+/// The area of a simple polygon (the shoelace formula), absolute.
+fn polygon_area(points: &[Corner]) -> f32 {
+    let mut sum = 0.0f32;
+    for i in 0..points.len() {
+        let a = points[i];
+        let b = points[(i + 1) % points.len()];
+        sum += a.x * b.y - b.x * a.y;
+    }
+    (sum / 2.0).abs()
 }
 
 /// From a side's midpoint, pushes diagonally (dx, dy) away from the centre: first
@@ -540,6 +654,31 @@ mod tests {
             .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
             .expect("jpeg encodes");
         assert!(straighten_scan(&jpeg).is_none());
+    }
+
+    #[test]
+    fn detection_reports_corners_and_confidence() {
+        // The live camera detector: a JPEG in, a quad and a confidence out.
+        let img = skewed_sheet_image();
+        let mut jpeg: Vec<u8> = Vec::new();
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .expect("jpeg encodes");
+        let detection = detect_document(&jpeg).expect("paper detected");
+        assert_eq!(detection.frame_width, 200);
+        assert_eq!(detection.frame_height, 160);
+        assert!(detection.confidence > 0.0 && detection.confidence <= 1.0);
+        assert!(detection.quad.top_left.x < detection.quad.top_right.x);
+    }
+
+    #[test]
+    fn detection_returns_none_without_paper() {
+        let img = image::RgbImage::from_pixel(120, 100, image::Rgb([70, 70, 70]));
+        let mut jpeg: Vec<u8> = Vec::new();
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .expect("jpeg encodes");
+        assert!(detect_document(&jpeg).is_none());
     }
 
     #[test]

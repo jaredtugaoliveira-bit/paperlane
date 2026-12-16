@@ -33,6 +33,13 @@
 
             <meta-data android:name="android.app.lib_name" android:value="paperlane_core" />
         </activity>
+
+        <!-- The live scanner: camera preview with the detected paper's edge drawn over it. -->
+        <activity
+            android:name=".CameraScanActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density|fontScale|navigation"
+            android:exported="false"
+            android:theme="@style/ActivityTheme" />
     </application>
 
 </manifest>

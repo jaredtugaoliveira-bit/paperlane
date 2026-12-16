@@ -1,0 +1,2 @@
+$root = Join-Path $env:USERPROFILE ".cargo\registry\src\index.crates.io-1949cf8c6b5b557f\jni-0.22.4\src"
+Get-Content (Join-Path $root "env.rs") | Select-Object -Skip 4655 -First 110 | ForEach-Object { Write-Host $_ }

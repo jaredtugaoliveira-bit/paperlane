@@ -10,8 +10,8 @@ android {
         applicationId = "com.paperlane.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.2.9"
+        versionCode = 12
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -43,4 +43,8 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
     // GameActivity hosts the winit + wgpu window that draws the viewer.
     implementation "androidx.games:games-activity:4.4.0"
+    // The live scanner: preview, still capture and per-frame analysis.
+    implementation 'androidx.camera:camera-camera2:1.4.1'
+    implementation 'androidx.camera:camera-lifecycle:1.4.1'
+    implementation 'androidx.camera:camera-view:1.4.1'
 }
