@@ -84,11 +84,11 @@ fn to_grey(source: &image::DynamicImage, width: u32, height: u32) -> Vec<u8> {
 #[allow(dead_code)]
 const EDGE_STEP: u8 = 24;
 
-/// Finds the paper's corners: the brightest blob against the background is the sheet, so
-/// each of the four search directions walks out from the centre until the pixels stop
-/// getting brighter, then takes the last bright pixel as that side's midpoint. A second
-/// pass at each corner nudges it to the real corner, and the four corners are ordered
-/// top-left / top-right / bottom-right / bottom-left.
+/// Finds the paper's corners. The sheet is whatever differs from the frame's edges: the
+/// background's brightness is measured in a ring around the frame, and a walk out from
+/// the centre stops where the pixels stop differing from it. This works for a bright sheet
+/// on a dark table and for the harder case — a sheet of nearly the same colour as a
+/// uniform background — where an absolute brightness threshold alone fails.
 ///
 /// All coordinates are in the small grey image's pixels; the caller scales them back.
 fn find_document_quad(grey: &[u8], width: u32, height: u32) -> Option<DocumentQuad> {
@@ -100,16 +100,49 @@ fn find_document_quad(grey: &[u8], width: u32, height: u32) -> Option<DocumentQu
     let cx = width as f32 / 2.0;
     let cy = height as f32 / 2.0;
 
-    // Walk out from the centre in one direction until the light stops improving, then
-    // keep the last bright pixel as that side's midpoint.
+    // Measure the background: sample the pixels just inside each frame edge and take
+    // their mean brightness. On a uniform background this is the sheet's contrast level.
+    let mut samples: Vec<u32> = Vec::new();
+    let step = (width.min(height) / 16).max(1);
+    for x in (0..width as u32).step_by(step as usize) {
+        samples.push(at(x as f32, 0.0) as u32);
+        samples.push(at(x as f32, height as f32 - 1.0) as u32);
+    }
+    for y in (0..height as u32).step_by(step as usize) {
+        samples.push(at(0.0, y as f32) as u32);
+        samples.push(at(width as f32 - 1.0, y as f32) as u32);
+    }
+    let background = if samples.is_empty() {
+        96.0
+    } else {
+        samples.iter().sum::<u32>() as f32 / samples.len() as f32
+    };
+    // How different from the background a pixel must be to count as "the sheet". The
+    // threshold adapts to the photo's own contrast: strong on a bright sheet over a dark
+    // table, gentle enough for a pale sheet on a pale table. The centre pixel may sit
+    // on printed text or a shadow, so take the brightest reading over a small patch
+    // around it as the sheet's own level.
+    let mut centre_peak = 0u32;
+    let patch = (width.min(height) / 10).max(1);
+    for dy in -(patch as i32)..=(patch as i32) {
+        for dx in -(patch as i32)..=(patch as i32) {
+            let value = at(cx + dx as f32, cy + dy as f32) as u32;
+            centre_peak = centre_peak.max(value);
+        }
+    }
+    let contrast = (centre_peak as f32 - background).abs();
+    let sheet_threshold = (contrast * 0.30).max(8.0);
+    let differs = |value: f32| -> bool { (value - background).abs() > sheet_threshold };
+
+    // Walk out from the centre in one direction until the pixels stop looking like the
+    // sheet; the last sheet-like pixel is that side's midpoint.
     let walk = |dx: f32, dy: f32| -> Option<(f32, f32)> {
         let mut best: Option<(f32, f32)> = None;
         let mut x = cx;
         let mut y = cy;
         for _ in 0..4096 {
-            let value = at(x, y);
-            // A hard stop: when the pixel is clearly dark, the walk crossed the edge.
-            if value < 96 {
+            let value = at(x, y) as f32;
+            if !differs(value) {
                 break;
             }
             best = Some((x, y));
@@ -139,10 +172,10 @@ fn find_document_quad(grey: &[u8], width: u32, height: u32) -> Option<DocumentQu
     // so label them by the side walk that seeded them: the corner a side's walk found
     // sits on that side, and its x (or y) settles which end. This keeps the labels right
     // for any sheet orientation, including one rotated in the frame.
-    let tl = corner_from_midpoint(grey, width, height, top.0, left.0, -1.0, -1.0);
-    let tr = corner_from_midpoint(grey, width, height, top.0, right.0, 1.0, -1.0);
-    let br = corner_from_midpoint(grey, width, height, bottom.0, right.0, 1.0, 1.0);
-    let bl = corner_from_midpoint(grey, width, height, bottom.0, left.0, -1.0, 1.0);
+    let tl = corner_from_midpoint(grey, width, height, top.0, left.0, -1.0, -1.0, background, sheet_threshold);
+    let tr = corner_from_midpoint(grey, width, height, top.0, right.0, 1.0, -1.0, background, sheet_threshold);
+    let br = corner_from_midpoint(grey, width, height, bottom.0, right.0, 1.0, 1.0, background, sheet_threshold);
+    let bl = corner_from_midpoint(grey, width, height, bottom.0, left.0, -1.0, 1.0, background, sheet_threshold);
     let _ = (span_x, span_y);
 
     let corners = [
@@ -194,6 +227,8 @@ fn corner_from_midpoint(
     base_y: f32,
     dx: f32,
     dy: f32,
+    background: f32,
+    sheet_threshold: f32,
 ) -> (f32, f32) {
     let at = |x: f32, y: f32| -> u8 {
         let xi = (x.round().max(0.0) as usize).min(width as usize - 1);
@@ -201,18 +236,19 @@ fn corner_from_midpoint(
         grey[yi * width as usize + xi]
     };
     let inside = |x: f32, y: f32| x >= 0.0 && y >= 0.0 && x < width as f32 && y < height as f32;
+    let differs = |value: u8| -> bool { (value as f32 - background).abs() > sheet_threshold };
 
-    // One pass: walk diagonally away from the centre while the pixels stay bright, and
-    // keep the last bright point. For an axis-aligned sheet this stops exactly at the
-    // corner; for a skewed sheet it stops a little short, which the homography smooths
-    // out over the whole quad.
+    // Walk diagonally away from the centre while the pixels still look like the sheet,
+    // and keep the last sheet-like point. For an axis-aligned sheet this stops exactly
+    // at the corner; for a skewed sheet it stops a little short, which the homography
+    // smooths out over the whole quad.
     let mut x = base_x;
     let mut y = base_y;
     let mut best = (base_x, base_y);
     for _ in 0..2048 {
         let nx = x + dx;
         let ny = y + dy;
-        if !inside(nx, ny) || at(nx, ny) < 96 {
+        if !inside(nx, ny) || !differs(at(nx, ny)) {
             break;
         }
         x = nx;
@@ -400,6 +436,21 @@ mod tests {
         img
     }
 
+    /// The pamphlet case: a pale sheet (200) on an equally uniform pale background (190),
+    /// photographed from an angle. The old absolute threshold failed here because the
+    /// sheet and the table are nearly the same brightness; the new contrast-based walk
+    /// must still find the sheet.
+    fn pale_pamphlet_image() -> image::RgbImage {
+        let mut img = image::RgbImage::new(200, 160);
+        for y in 0..160u32 {
+            for x in 0..200u32 {
+                let inside = x >= 40 && x < 160 && y >= 30 && y < 130;
+                img.put_pixel(x, y, image::Rgb(if inside { [200, 200, 200] } else { [190, 190, 190] }));
+            }
+        }
+        img
+    }
+
     #[test]
     fn perspective_transform_maps_corners_onto_the_quad() {
         let quad = DocumentQuad {
@@ -443,6 +494,23 @@ mod tests {
         // and the quad must cover most of the sheet. The walk is deliberately generous
         // (it stops where the light ends, which for a flat-lit sheet can overshoot the
         // true corner), so the checks are about coverage and order, not exact corners.
+        let width = distance(quad.top_left, quad.top_right);
+        let height = distance(quad.top_left, quad.bottom_left);
+        assert!(width > 60.0 && height > 50.0, "quad too small: {width}x{height}");
+        assert!(quad.top_left.x < quad.top_right.x, "{:?}", quad);
+        assert!(quad.top_left.y < quad.bottom_left.y, "{:?}", quad);
+    }
+
+    #[test]
+    fn corner_finding_works_on_a_pale_sheet_over_a_uniform_background() {
+        // The pamphlet case: sheet and background are nearly the same brightness, so an
+        // absolute threshold alone fails; the contrast-based walk must still find it.
+        let img = pale_pamphlet_image();
+        let mut grey = vec![0u8; 200 * 160];
+        for (index, pixel) in img.pixels().enumerate() {
+            grey[index] = pixel[0];
+        }
+        let quad = find_document_quad(&grey, 200, 160).expect("sheet found");
         let width = distance(quad.top_left, quad.top_right);
         let height = distance(quad.top_left, quad.bottom_left);
         assert!(width > 60.0 && height > 50.0, "quad too small: {width}x{height}");

@@ -3279,7 +3279,8 @@ impl PaperlaneApp {
             .resizable(false)
             .frame(Frame::new().fill(SIDEBAR).inner_margin(Margin::ZERO))
             .show(ui, |_ui| {
-                // The space behind the status bar and camera cutout; nothing interactive here.
+                // The space behind the status bar, camera cutout and the round screen
+                // corners; nothing interactive here.
             });
         egui::Panel::top("paperlane_compact_top")
             .exact_size(COMPACT_TOP_H)
@@ -3297,7 +3298,10 @@ impl PaperlaneApp {
             .exact_size(self.safe_area.bottom)
             .resizable(false)
             .frame(Frame::new().fill(SIDEBAR).inner_margin(Margin::ZERO))
-            .show(ui, |_ui| {});
+            .show(ui, |_ui| {
+                // The gesture area and the rounded bottom corners; the control bar sits
+                // above it so the phone's own swipes never eat the buttons.
+            });
         egui::Panel::bottom("paperlane_compact_bottom")
             .exact_size(COMPACT_BOTTOM_H)
             .resizable(false)
@@ -3360,14 +3364,18 @@ impl PaperlaneApp {
         p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, SIDEBAR_BORDER));
         let cy = rect.center().y;
 
-        let logo_rect = Rect::from_min_size(Pos2::new(rect.left() + 14.0, cy - 15.0), Vec2::splat(30.0));
+        // Keep the logo and buttons clear of the phone's rounded side edges: pad by
+        // whatever the safe area reports on each side, with a small minimum.
+        let side_pad = self.safe_area.left.max(8.0).max(self.safe_area.right.max(8.0));
+        let logo_x = rect.left() + side_pad;
+        let logo_rect = Rect::from_min_size(Pos2::new(logo_x, cy - 15.0), Vec2::splat(30.0));
         paint_logo(&p, logo_rect);
         let title_x = logo_rect.right() + 10.0;
 
         // Right side: pages-sheet toggle and the accent Open button.
         let open_w = 94.0;
         let open_rect = Rect::from_min_size(
-            Pos2::new(rect.right() - 12.0 - open_w, cy - 21.0),
+            Pos2::new(rect.right() - side_pad - open_w, cy - 21.0),
             Vec2::new(open_w, 42.0),
         );
         let open_resp = ui
@@ -3533,7 +3541,10 @@ impl PaperlaneApp {
         let at_last = count == 0 || self.page + 1 >= count;
         let wide = rect.width() >= 386.0;
 
-        let inner = rect.shrink2(Vec2::new(10.0, 0.0));
+        // Keep the controls clear of the phone's rounded side edges: pad by whatever the
+        // safe area reports on each side, with a small minimum so they never crowd it.
+        let side_pad = self.safe_area.left.max(8.0).max(self.safe_area.right.max(8.0));
+        let inner = rect.shrink2(Vec2::new(side_pad, 0.0));
         let mut bar = ui.new_child(
             UiBuilder::new()
                 .max_rect(inner)

@@ -7,7 +7,7 @@ viewer runs as a desktop program and as an Android app with a phone-shaped layou
 **Source and releases:** <https://github.com/jaredtugaoliveira-bit/paperlane> ·
 **Download the latest version:** <https://github.com/jaredtugaoliveira-bit/paperlane/releases/latest>
 
-Paperlane is currently **v0.2.8**. Opening and reading a PDF works without a browser, account,
+Paperlane is currently **v0.2.9**. Opening and reading a PDF works without a browser, account,
 upload or internet connection. Paperlane only contacts GitHub when it checks for, downloads or
 announces an update. v0.2.1 fixed the phone layout so its top and bottom bars stay clear of the
 status bar, camera punch-hole and gesture bar; v0.2.2 fixed the phone's update check when the
@@ -265,6 +265,8 @@ declares `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_ST
 permissions Paperlane has ever asked for; the packaged manifest now lists three uses-permissions
 and the v2 signature still verifies. And v0.2.7 adds the camera scan described above, which
 v0.2.8 improves: the shot is now auto-detected and straightened before it becomes a page.
+v0.2.9 makes the detection work on a uniform background too (a pale sheet on a pale table),
+and keeps the phone layout clear of the rounded screen corners and the gesture area.
 
 Why the APK grew from ~26 MB to ~48 MB: `useLegacyPackaging = false` in `android/app/build.gradle`
 stores the Rust library (`libpaperlane_core.so`, ~22.5 MB) uncompressed inside the APK so Android

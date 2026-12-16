@@ -2,7 +2,7 @@ PAPERLANE ON YOUR PHONE - HOW TO INSTALL IT
 ===========================================
 
 WHICH FILE DO I NEED?
-  Just one:  Paperlane-android.apk  (about 26 MB, version 0.2.8)
+  Just one:  Paperlane-android.apk  (about 26 MB, version 0.2.9)
   It sits at the top of the app folder, right next to this guide, and is also
   attached to every release at  github.com/jaredtugaoliveira-bit/paperlane/releases
   You do NOT need any other file from this folder on your phone.
@@ -50,6 +50,9 @@ GOOD TO KNOW
   - v0.2.8: the camera scan now finds the paper in the photo and straightens
     it — the page is warped as if taken from directly above, like a flatbed
     scanner, so one side is no longer larger than the other.
+  - v0.2.9: detection works on a uniform background too (a pale sheet on a pale
+    table), and the phone layout keeps clear of the rounded screen corners and
+    the gesture area, so the top bar and the bottom buttons stay fully usable.
   - v0.2.6 fix: the app now asks for the internet permission out loud, which
     the phone's per-app network rules need before they let Paperlane open any
     connection at all. This is the likely reason the check always hung with

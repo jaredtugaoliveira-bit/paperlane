@@ -67,11 +67,14 @@ public class MainActivity extends GameActivity {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 
-    /** Converts pixel insets to egui points (1 point = 1 mdpi pixel) and hands them to Rust. */
+    /** Converts pixel insets to egui points (1 point = 1 mdpi pixel) and hands them to Rust.
+     *  The rounded screen corners and the gesture area are included, so the reader's bars
+     *  sit clear of the round edges and the bottom controls stay reachable. */
     private void reportSafeArea(android.view.WindowInsets insets) {
         Insets pixels = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars()
-                        | WindowInsetsCompat.Type.displayCutout());
+                        | WindowInsetsCompat.Type.displayCutout()
+                        | WindowInsetsCompat.Type.tappableElement());
         float ratio = 1f;
         try {
             DisplayMetrics metrics = new DisplayMetrics();

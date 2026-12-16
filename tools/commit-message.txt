@@ -1,15 +1,15 @@
-v0.2.8: auto-detect the paper and straighten every scan
+v0.2.9: detection that works on uniform backgrounds, and edges that stay clear
 
-The camera scan now finds the document in the photo and warps it into
-a clean rectangle, like a flatbed scanner:
+The person's pamphlet had a very uniform background and the detection missed it, and the
+phone layout still overlapped the screen edges. Three fixes:
 
-- new src/scanfix.rs: decode the JPEG, downsample to a small grey image,
-  walk out from the centre to find the paper's four sides and corners,
-  solve the perspective transform and warp the view as if taken from
-  directly above, re-encode the corrected rectangle as JPEG;
-- falls back to the plain photo when no paper is found, so a scan never
-  fails;
-- poll_android_picks straightens each shot before writing the PDF;
-- the image crate gains its jpeg feature to decode photos;
-- five new tests cover the transform, corner finding, the straighten
-  path, the no-paper fallback and the output size cap.
+- scanfix.rs: corner detection no longer uses an absolute brightness threshold. It now
+  measures the background's brightness from the frame's edges and walks out from the
+  centre while pixels differ from it, with the threshold scaled to the photo's own
+  contrast — so a pale sheet on a pale table is found just as well as bright paper on a
+  dark table. New test for the pale-sheet-over-uniform-background case.
+- MainActivity: the safe-area report now includes the tappableElement insets, so the
+  rounded screen corners and the gesture area are kept clear too.
+- the compact phone layout pads its top bar and bottom bar by the reported side insets,
+  so the logo, the Open button and the page controls stay reachable and never sit under
+  the round corners.
