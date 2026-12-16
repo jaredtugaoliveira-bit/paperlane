@@ -1833,6 +1833,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2604,7 +2606,7 @@ dependencies = [
 
 [[package]]
 name = "paperlane"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "android_logger",
  "eframe",

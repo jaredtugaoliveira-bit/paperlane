@@ -2,7 +2,7 @@ PAPERLANE ON YOUR PHONE - HOW TO INSTALL IT
 ===========================================
 
 WHICH FILE DO I NEED?
-  Just one:  Paperlane-android.apk  (about 26 MB, version 0.2.7)
+  Just one:  Paperlane-android.apk  (about 26 MB, version 0.2.8)
   It sits at the top of the app folder, right next to this guide, and is also
   attached to every release at  github.com/jaredtugaoliveira-bit/paperlane/releases
   You do NOT need any other file from this folder on your phone.
@@ -47,6 +47,9 @@ GOOD TO KNOW
   - Printing is only in the Windows desktop version, not in the phone app.
   - v0.2.7: new camera button on the phone's top bar — photograph a document
     and Paperlane turns the shot into a one-page PDF and opens it for reading.
+  - v0.2.8: the camera scan now finds the paper in the photo and straightens
+    it — the page is warped as if taken from directly above, like a flatbed
+    scanner, so one side is no longer larger than the other.
   - v0.2.6 fix: the app now asks for the internet permission out loud, which
     the phone's per-app network rules need before they let Paperlane open any
     connection at all. This is the likely reason the check always hung with

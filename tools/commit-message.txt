@@ -1,1 +1,15 @@
-v0.2.7: camera scan to PDF — photograph a document and read it
+v0.2.8: auto-detect the paper and straighten every scan
+
+The camera scan now finds the document in the photo and warps it into
+a clean rectangle, like a flatbed scanner:
+
+- new src/scanfix.rs: decode the JPEG, downsample to a small grey image,
+  walk out from the centre to find the paper's four sides and corners,
+  solve the perspective transform and warp the view as if taken from
+  directly above, re-encode the corrected rectangle as JPEG;
+- falls back to the plain photo when no paper is found, so a scan never
+  fails;
+- poll_android_picks straightens each shot before writing the PDF;
+- the image crate gains its jpeg feature to decode photos;
+- five new tests cover the transform, corner finding, the straighten
+  path, the no-paper fallback and the output size cap.

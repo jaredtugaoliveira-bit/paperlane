@@ -498,16 +498,27 @@ impl PaperlaneApp {
                     self.open_bytes(name, None, bytes, ctx);
                 }
             }
-            // Camera scans: turn every fresh photo into a one-page PDF and open it, so a
-            // scan is readable like any other document.
+            // Camera scans: straighten each photo (find the paper, warp it into a clean
+            // rectangle, like a flatbed scan) and turn the shots into a one-page PDF and
+            // open it, so a scan is readable like any other document. When no paper can
+            // be found, the original photo is kept and still becomes a page.
             let scans: Vec<(String, u32, u32, Vec<u8>)> = crate::android_bridge::take_scans();
             if !scans.is_empty() {
                 let images: Vec<crate::scanpdf::ScanImage> = scans
                     .iter()
-                    .map(|(_, width, height, jpeg)| crate::scanpdf::ScanImage {
-                        jpeg: jpeg.clone(),
-                        width: *width,
-                        height: *height,
+                    .map(|(_, width, height, jpeg)| {
+                        match crate::scanfix::straighten_scan(jpeg) {
+                            Some(scan) => crate::scanpdf::ScanImage {
+                                jpeg: scan.jpeg,
+                                width: scan.width,
+                                height: scan.height,
+                            },
+                            None => crate::scanpdf::ScanImage {
+                                jpeg: jpeg.clone(),
+                                width: *width,
+                                height: *height,
+                            },
+                        }
                     })
                     .collect();
                 let name = format!("Scan {}.pdf", chrono_name_stamp());
@@ -3937,6 +3948,7 @@ impl eframe::App for PaperlaneApp {
 
 /// A short, readable stamp for scan file names ("Dec 15 22:41"), derived from the local
 /// time so a scan never overwrites a document of the same name.
+#[allow(dead_code)] // used by the Android scan path (poll_android_picks).
 fn chrono_name_stamp() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let secs = SystemTime::now()
