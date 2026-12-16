@@ -1,19 +1,13 @@
-v0.3.0: the live scanner — an edge line over the camera and auto-capture
+v0.3.1: the camera permission, and tap-to-hide bars while reading
 
-The person saw no effort to find the page and no line showing the detected edge, and the
-layout still overlapped the screen edges. Three changes:
+The camera screen was black because the app never asked for the camera permission, and
+the bars still sat under the round corners and the Android controls. Three changes:
 
-- new CameraScanActivity (CameraX): a live camera preview with the detected paper's edge
-  drawn over it (an orange outline plus a soft fill), fed by a new Rust detector
-  (scanfix::detect_document) that runs on every preview frame and reports the four
-  corners and a confidence. When the detection stays confident for a moment, the app
-  takes the full-resolution photo by itself — no button press — and hands it to the
-  reader. The system camera stays as the fallback.
-- scanfix.rs: detect_document plus a scored corner find (coverage and contrast) so the
-  confidence reflects how much of the frame the sheet covers and how clear its edges
-  are; two new tests.
-- MainActivity: the safe-area insets are re-reported on resume (returning from the
-  scanner can change them), so the top and bottom bars stay clear of the round corners
-  and the gesture controls.
-- CameraX dependencies added to the Gradle build; the new activity is declared in the
-  manifest.
+- CameraScanActivity now declares android.permission.CAMERA in the manifest and asks
+  for it at runtime; a denied permission falls back to the system camera, so the screen
+  is never black.
+- New read mode: while a document is open on the phone, tapping the page hides the top
+  and bottom bars so the page fills the screen; tapping again brings them back. The
+  spacers that keep the bars clear of the round corners and the gesture area always
+  stay, so whatever shows always clears the Android controls.
+- 47 tests still pass; the Android build is green.

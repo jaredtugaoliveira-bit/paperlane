@@ -238,6 +238,8 @@ pub struct PaperlaneApp {
     find_query: String,
     find_case: bool,
     find_focus: bool,
+    /// Phone read mode: the top and bottom bars hide while reading and come back on tap.
+    chrome_hidden: bool,
     hits: Vec<Hit>,
     current_hit: Option<usize>,
     reveal_hit: Option<usize>,
@@ -323,6 +325,8 @@ impl PaperlaneApp {
             find_query: String::new(),
             find_case: false,
             find_focus: false,
+            // While reading on the phone, tapping the page hides the bars; it starts shown.
+            chrome_hidden: false,
             hits: Vec::new(),
             current_hit: None,
             reveal_hit: None,
@@ -3274,6 +3278,11 @@ impl PaperlaneApp {
         } else {
             COMPACT_FALLBACK_TOP
         };
+        // While reading, the bars hide themselves so the page fills the screen; tapping the
+        // page brings them back. The spacers always stay, so whatever the bars show always
+        // clears the round corners and the Android controls.
+        let chrome_hidden = self.chrome_hidden && self.doc.is_some() && !self.sidebar_open && !self.find_open;
+
         egui::Panel::top("paperlane_compact_spacer")
             .exact_size(top_pad)
             .resizable(false)
@@ -3282,11 +3291,13 @@ impl PaperlaneApp {
                 // The space behind the status bar, camera cutout and the round screen
                 // corners; nothing interactive here.
             });
-        egui::Panel::top("paperlane_compact_top")
-            .exact_size(COMPACT_TOP_H)
-            .resizable(false)
-            .frame(Frame::new().fill(SIDEBAR).inner_margin(Margin::ZERO))
-            .show(ui, |ui| self.compact_top_ui(ui));
+        if !chrome_hidden {
+            egui::Panel::top("paperlane_compact_top")
+                .exact_size(COMPACT_TOP_H)
+                .resizable(false)
+                .frame(Frame::new().fill(SIDEBAR).inner_margin(Margin::ZERO))
+                .show(ui, |ui| self.compact_top_ui(ui));
+        }
         if self.find_open {
             egui::Panel::top("paperlane_compact_find")
                 .exact_size(FIND_H)
@@ -3302,14 +3313,29 @@ impl PaperlaneApp {
                 // The gesture area and the rounded bottom corners; the control bar sits
                 // above it so the phone's own swipes never eat the buttons.
             });
-        egui::Panel::bottom("paperlane_compact_bottom")
-            .exact_size(COMPACT_BOTTOM_H)
-            .resizable(false)
-            .frame(Frame::new().fill(SIDEBAR).inner_margin(Margin::ZERO))
-            .show(ui, |ui| self.compact_bottom_ui(ui));
+        if !chrome_hidden {
+            egui::Panel::bottom("paperlane_compact_bottom")
+                .exact_size(COMPACT_BOTTOM_H)
+                .resizable(false)
+                .frame(Frame::new().fill(SIDEBAR).inner_margin(Margin::ZERO))
+                .show(ui, |ui| self.compact_bottom_ui(ui));
+        }
         egui::CentralPanel::no_frame()
             .frame(Frame::new().fill(CANVAS).inner_margin(Margin::ZERO))
-            .show(ui, |ui| self.canvas_ui(ui));
+            .show(ui, |ui| {
+                // Tapping the page toggles the bars: a tap on the canvas shows or hides
+                // the controls without eating the tap itself.
+                let response = ui.interact(
+                    ui.max_rect(),
+                    ui.scope_id().with("compact_canvas_tap"),
+                    Sense::click(),
+                );
+                if response.clicked() && self.doc.is_some() {
+                    self.chrome_hidden = !self.chrome_hidden;
+                    ctx.request_repaint();
+                }
+                self.canvas_ui(ui);
+            });
 
         if self.sidebar_open {
             let screen = ctx.content_rect();

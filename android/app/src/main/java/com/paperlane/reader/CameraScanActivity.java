@@ -76,6 +76,32 @@ public class CameraScanActivity extends AppCompatActivity {
     private static final float CONFIDENT = 0.55f;
     private Runnable autoCaptureTask;
 
+    /** Asks for the camera permission once, then starts the preview. A denied permission
+     *  falls back to the system camera, so the person is never stuck on a black screen. */
+    private void ensureCameraPermission() {
+        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startCamera();
+            return;
+        }
+        registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(),
+                granted -> {
+                    if (granted) {
+                        startCamera();
+                    } else {
+                        // No camera permission: fall back to the system camera app.
+                        try {
+                            Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                            cameraLauncher.launch(intent);
+                        } catch (Exception ignored) {
+                            finish();
+                        }
+                    }
+                })
+            .launch(android.Manifest.permission.CAMERA);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -96,7 +122,7 @@ public class CameraScanActivity extends AppCompatActivity {
         cameraLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(), this::onCaptureResult);
 
-        startCamera();
+        ensureCameraPermission();
     }
 
     @OptIn(markerClass = ExperimentalGetImage.class)
