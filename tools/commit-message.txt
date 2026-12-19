@@ -1,13 +1,14 @@
-v0.3.1: the camera permission, and tap-to-hide bars while reading
+v0.3.2: the edge line actually shows — detection runs on real camera frames
 
-The camera screen was black because the app never asked for the camera permission, and
-the bars still sat under the round corners and the Android controls. Three changes:
+The live scanner opened but never drew the line and never captured: the detected
+corners were drawn in the analysis frame's pixels without being mapped onto the view,
+and the detector rejected the two cases a real phone photo gives — a white sheet
+lighter than its background, and a sheet whose edges run off the frame.
 
-- CameraScanActivity now declares android.permission.CAMERA in the manifest and asks
-  for it at runtime; a denied permission falls back to the system camera, so the screen
-  is never black.
-- New read mode: while a document is open on the phone, tapping the page hides the top
-  and bottom bars so the page fills the screen; tapping again brings them back. The
-  spacers that keep the bars clear of the round corners and the gesture area always
-  stay, so whatever shows always clears the Android controls.
-- 47 tests still pass; the Android build is green.
+- CameraScanActivity now carries the frame's size with every detection and scales the
+  corners onto the view, so the orange line sits where the paper actually is.
+- scanfix.rs accepts a sheet that is clearly brighter than its background (a white
+  page under warm light) and one that fills most of the frame even when its sides
+  run to the frame's edge — the usual phone case.
+- New test: corner_finding_works_on_a_sheet_that_fills_the_frame. 9 scanfix tests,
+  48 in total; the Android build is green.

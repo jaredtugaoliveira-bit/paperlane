@@ -7,7 +7,7 @@ viewer runs as a desktop program and as an Android app with a phone-shaped layou
 **Source and releases:** <https://github.com/jaredtugaoliveira-bit/paperlane> ·
 **Download the latest version:** <https://github.com/jaredtugaoliveira-bit/paperlane/releases/latest>
 
-Paperlane is currently **v0.3.1**. Opening and reading a PDF works without a browser, account,
+Paperlane is currently **v0.3.2**. Opening and reading a PDF works without a browser, account,
 upload or internet connection. Paperlane only contacts GitHub when it checks for, downloads or
 announces an update. v0.2.1 fixed the phone layout so its top and bottom bars stay clear of the
 status bar, camera punch-hole and gesture bar; v0.2.2 fixed the phone's update check when the

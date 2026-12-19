@@ -2,7 +2,7 @@ PAPERLANE ON YOUR PHONE - HOW TO INSTALL IT
 ===========================================
 
 WHICH FILE DO I NEED?
-  Just one:  Paperlane-android.apk  (about 27 MB, version 0.3.1)
+  Just one:  Paperlane-android.apk  (about 27 MB, version 0.3.2)
   It sits at the top of the app folder, right next to this guide, and is also
   attached to every release at  github.com/jaredtugaoliveira-bit/paperlane/releases
   You do NOT need any other file from this folder on your phone.
@@ -59,6 +59,9 @@ GOOD TO KNOW
   - v0.3.1: the app asks for the camera permission itself (no more black screen),
     and while reading you can tap the page to hide the bars and give the page the
     whole screen — tap again to bring them back.
+  - v0.3.2: the orange edge line now shows on the camera preview (it was drawn in
+    the wrong pixels), and detection accepts a white page on a light table and a
+    page that fills the whole view — the usual phone case.
   - v0.2.6 fix: the app now asks for the internet permission out loud, which
     the phone's per-app network rules need before they let Paperlane open any
     connection at all. This is the likely reason the check always hung with

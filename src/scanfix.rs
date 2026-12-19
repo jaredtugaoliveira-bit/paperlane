@@ -136,7 +136,9 @@ const EDGE_STEP: u8 = 24;
 /// background's brightness is measured in a ring around the frame, and a walk out from
 /// the centre stops where the pixels stop differing from it. This works for a bright sheet
 /// on a dark table and for the harder case — a sheet of nearly the same colour as a
-/// uniform background — where an absolute brightness threshold alone fails.
+/// uniform background — where an absolute brightness threshold alone fails. A sheet that
+/// fills most of the frame (the usual phone case) is found even when its edges run off
+/// the frame, and a sheet lighter than its background is kept whole.
 ///
 /// All coordinates are in the small grey image's pixels; the caller scales them back.
 fn find_document_quad(grey: &[u8], width: u32, height: u32) -> Option<DocumentQuad> {
@@ -180,7 +182,13 @@ fn find_document_quad(grey: &[u8], width: u32, height: u32) -> Option<DocumentQu
     }
     let contrast = (centre_peak as f32 - background).abs();
     let sheet_threshold = (contrast * 0.30).max(8.0);
-    let differs = |value: f32| -> bool { (value - background).abs() > sheet_threshold };
+    // A pixel counts as the sheet when it differs from the background, or when it is
+    // clearly brighter than it: a white page under warm light can be *lighter* than the
+    // background by a little, and the brighter test keeps that sheet whole instead of
+    // cutting it off at its own middle.
+    let differs = |value: f32| -> bool {
+        (value - background).abs() > sheet_threshold || value > background + sheet_threshold * 0.5
+    };
 
     // Walk out from the centre in one direction until the pixels stop looking like the
     // sheet; the last sheet-like pixel is that side's midpoint.
@@ -208,10 +216,22 @@ fn find_document_quad(grey: &[u8], width: u32, height: u32) -> Option<DocumentQu
     let bottom = walk(0.0, 1.0)?;
     let left = walk(-1.0, 0.0)?;
 
-    // A sheet must fill a decent share of the frame: a tiny blob is a distractor.
+    // A sheet must fill a decent share of the frame: a tiny blob is a distractor. On a
+    // phone the sheet often fills most of the view, so accept a walk that ran to the
+    // frame's edge as a found side instead of throwing the frame away.
     let span_x = right.0 - left.0;
     let span_y = bottom.1 - top.1;
-    if span_x < width as f32 * 0.25 || span_y < height as f32 * 0.25 {
+    let reached_edge = |point: (f32, f32)| {
+        point.0 <= 0.5
+            || point.1 <= 0.5
+            || point.0 >= width as f32 - 1.5
+            || point.1 >= height as f32 - 1.5
+    };
+    let covers_frame = reached_edge(top)
+        || reached_edge(right)
+        || reached_edge(bottom)
+        || reached_edge(left);
+    if (span_x < width as f32 * 0.25 || span_y < height as f32 * 0.25) && !covers_frame {
         return None;
     }
 
@@ -224,7 +244,7 @@ fn find_document_quad(grey: &[u8], width: u32, height: u32) -> Option<DocumentQu
     let tr = corner_from_midpoint(grey, width, height, top.0, right.0, 1.0, -1.0, background, sheet_threshold);
     let br = corner_from_midpoint(grey, width, height, bottom.0, right.0, 1.0, 1.0, background, sheet_threshold);
     let bl = corner_from_midpoint(grey, width, height, bottom.0, left.0, -1.0, 1.0, background, sheet_threshold);
-    let _ = (span_x, span_y);
+    let _ = (span_x, span_y, covers_frame);
 
     let corners = [
         Corner { x: tl.0, y: tl.1 },
@@ -565,6 +585,22 @@ mod tests {
         img
     }
 
+    /// The phone case: a white sheet that fills most of the frame and runs off its edges,
+    /// slightly lighter than the warm background. The detector must still find it even
+    /// though no side sits inside the frame.
+    fn full_frame_sheet_image() -> image::RgbImage {
+        let mut img = image::RgbImage::new(200, 160);
+        for y in 0..160u32 {
+            for x in 0..200u32 {
+                // The sheet covers x 4..196 and y 2..158: its edges are a few pixels in,
+                // but a real camera frame would have them off the edge entirely.
+                let inside = x >= 4 && x < 196 && y >= 2 && y < 158;
+                img.put_pixel(x, y, image::Rgb(if inside { [245, 245, 245] } else { [185, 180, 170] }));
+            }
+        }
+        img
+    }
+
     #[test]
     fn perspective_transform_maps_corners_onto_the_quad() {
         let quad = DocumentQuad {
@@ -628,6 +664,25 @@ mod tests {
         let width = distance(quad.top_left, quad.top_right);
         let height = distance(quad.top_left, quad.bottom_left);
         assert!(width > 60.0 && height > 50.0, "quad too small: {width}x{height}");
+        assert!(quad.top_left.x < quad.top_right.x, "{:?}", quad);
+        assert!(quad.top_left.y < quad.bottom_left.y, "{:?}", quad);
+    }
+
+    #[test]
+    fn corner_finding_works_on_a_sheet_that_fills_the_frame() {
+        // The phone case: a white sheet covering most of the frame, lighter than its
+        // warm background. Its edges run near the frame's edges, and the detector must
+        // still find the sheet — this is the case the camera screen shows the line for.
+        let img = full_frame_sheet_image();
+        let mut grey = vec![0u8; 200 * 160];
+        for (index, pixel) in img.pixels().enumerate() {
+            grey[index] = pixel[0];
+        }
+        let quad = find_document_quad(&grey, 200, 160).expect("sheet found");
+        let width = distance(quad.top_left, quad.top_right);
+        let height = distance(quad.top_left, quad.bottom_left);
+        // The sheet covers nearly the whole frame, so the quad must be large.
+        assert!(width > 150.0 && height > 120.0, "quad too small: {width}x{height}");
         assert!(quad.top_left.x < quad.top_right.x, "{:?}", quad);
         assert!(quad.top_left.y < quad.bottom_left.y, "{:?}", quad);
     }

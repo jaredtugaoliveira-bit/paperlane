@@ -51,11 +51,15 @@ public class CameraScanActivity extends AppCompatActivity {
         final float[] corners = new float[8];
         final float confidence;
         final boolean found;
+        final int frameWidth;
+        final int frameHeight;
 
-        DetectionResult(float[] corners, float confidence, boolean found) {
+        DetectionResult(float[] corners, float confidence, boolean found, int frameWidth, int frameHeight) {
             System.arraycopy(corners, 0, this.corners, 0, 8);
             this.confidence = confidence;
             this.found = found;
+            this.frameWidth = frameWidth;
+            this.frameHeight = frameHeight;
         }
     }
 
@@ -68,7 +72,8 @@ public class CameraScanActivity extends AppCompatActivity {
     private ActivityResultLauncher<Intent> cameraLauncher;
 
     /** The last detection, read by the overlay each frame. */
-    private volatile DetectionResult lastDetection = new DetectionResult(new float[8], 0f, false);
+    private volatile DetectionResult lastDetection =
+            new DetectionResult(new float[8], 0f, false, 0, 0);
 
     /** How long the detection must stay confident before the photo is taken. */
     private static final long STABLE_MS = 700;
@@ -178,9 +183,9 @@ public class CameraScanActivity extends AppCompatActivity {
         if (numbers != null && numbers.length >= 10 && numbers[0] > 0.5f) {
             float[] corners = new float[8];
             System.arraycopy(numbers, 1, corners, 0, 8);
-            result = new DetectionResult(corners, numbers[9], true);
+            result = new DetectionResult(corners, numbers[9], true, bitmap.getWidth(), bitmap.getHeight());
         } else {
-            result = new DetectionResult(new float[8], 0f, false);
+            result = new DetectionResult(new float[8], 0f, false, bitmap.getWidth(), bitmap.getHeight());
         }
         lastDetection = result;
 
@@ -319,11 +324,17 @@ public class CameraScanActivity extends AppCompatActivity {
             if (current == null || !current.found) {
                 return;
             }
+            // The detector reports corners in the analysis frame's pixels; map them onto
+            // this view by scaling, so the line sits where the paper actually is.
+            float frame_width = current.frameWidth <= 0 ? 1f : current.frameWidth;
+            float frame_height = current.frameHeight <= 0 ? 1f : current.frameHeight;
+            float scale_x = getWidth() / frame_width;
+            float scale_y = getHeight() / frame_height;
             Path path = new Path();
-            path.moveTo(current.corners[0], current.corners[1]);
-            path.lineTo(current.corners[2], current.corners[3]);
-            path.lineTo(current.corners[4], current.corners[5]);
-            path.lineTo(current.corners[6], current.corners[7]);
+            path.moveTo(current.corners[0] * scale_x, current.corners[1] * scale_y);
+            path.lineTo(current.corners[2] * scale_x, current.corners[3] * scale_y);
+            path.lineTo(current.corners[4] * scale_x, current.corners[5] * scale_y);
+            path.lineTo(current.corners[6] * scale_x, current.corners[7] * scale_y);
             path.close();
             canvas.drawPath(path, fillPaint);
             canvas.drawPath(path, linePaint);
